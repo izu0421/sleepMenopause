@@ -20,6 +20,8 @@ pip install -e .
 
 ## Quickstart
 
+> **Interactive walkthrough:** Open [`examples/hormone2phenotype_quickstart.ipynb`](examples/hormone2phenotype_quickstart.ipynb) directly on GitHub to view executed outputs, tables, and inline figures for bioavailable testosterone, oestradiol, and custom GWAS inputs.
+
 ### 1. Reproduce the menopausal testosterone → insomnia circuit
 ```bash
 hormone2phenotype run \

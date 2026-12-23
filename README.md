@@ -62,7 +62,7 @@ sleepMenopause/
 
 ## Companion tool: `hormone2phenotype`
 
-Extending [`hormone2cell`](https://github.com/Teichlab/hormone2cell) from cell-type expression atlases to causal neuroendocrine circuits, [`hormone2phenotype/`](hormone2phenotype/README.md) is an installable Python package and CLI that takes `(hormone, phenotype, sex)` and runs Mendelian randomisation, Hormone Cell Atlas source/target & ageing analysis, and cell-conditioned AlphaGenome 2 mapping to generate publication figures and an HTML summary report:
+Extending [`hormone2cell`](https://github.com/Teichlab/hormone2cell) from cell-type expression atlases to causal neuroendocrine circuits, [`hormone2phenotype/`](hormone2phenotype/README.md) is an installable Python package and CLI that takes `(hormone, phenotype, sex)` and runs Mendelian randomisation, Hormone Cell Atlas source/target & ageing analysis, and cell-conditioned AlphaGenome 2 mapping to generate publication figures and an HTML summary report. See the executed walkthrough notebook at [`hormone2phenotype/examples/hormone2phenotype_quickstart.ipynb`](hormone2phenotype/examples/hormone2phenotype_quickstart.ipynb).
 
 ```bash
 pip install -e hormone2phenotype
