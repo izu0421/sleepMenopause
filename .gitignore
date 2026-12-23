@@ -1,4 +1,4 @@
-# ---- Raw / participant data (never commit) ----
+# ---- Raw / participant data & large summary stats (never commit) ----
 *.csv
 *.tsv
 *.xlsx
@@ -6,18 +6,34 @@
 *.pkl
 *.RData
 *.rds
+*.npz
 *.h5
 *.h5ad
+*.gz
+*.bgz
+*.bed
+*.bim
+*.fam
 dt/
 dt_out/
+data/
+cache/
+results/
 
-# Exception: curated hormone→gene definition table shared with the manuscript
+# Exception: curated hormone->gene definition table shared with the manuscript
 !HCA_Sub2_Table2C_hormones_v1.0.6_20260106_edited_testosterone_process.csv
 
 # ---- Large / derived outputs ----
 *.zip
 *.pdf
+*.png
+*.svg
 *.ai
+*.pptx
+
+# ---- Secrets & local environment ----
+.env
+.env.*
 
 # ---- R session / project cruft ----
 .Rhistory
