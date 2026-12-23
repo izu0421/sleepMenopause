@@ -55,6 +55,7 @@
     decline with perimenopausal sleep-onset disruption.”</em></p>
     <div class="btns">
       <a class="btn" href="https://github.com/izu0421/sleepMenopause">View on GitHub</a>
+      <a class="btn ghost" href="#hormone2phenotype">hormone2phenotype</a>
       <a class="btn ghost" href="#scripts">Scripts index</a>
       <a class="btn ghost" href="#hormone-gene-table">Hormone–gene table</a>
     </div>
@@ -82,6 +83,7 @@
 ├── CITATION.cff
 ├── .gitignore
 ├── HCA_Sub2_Table2C_hormones_v1.0.6_20260106_edited_testosterone_process.csv
+├── hormone2phenotype/   # Installable Python package &amp; CLI (hormone + phenotype + sex -&gt; circuits &amp; figures)
 └── scripts/
     ├── 01_population_age_sleep_comparison.py
     ├── 02_cohort_preprocessing_and_regression.Rmd
@@ -90,6 +92,19 @@
     ├── single_cell/     # Ovary &amp; 11-female adrenal REML lmer + HCA UMAP projection
     ├── alphagenome/     # Multi-donor cell-conditioned AlphaGenome2 scoring
     └── figures/         # Publication figure scripts (Figs. 1, 5–7 &amp; Suppl. Figs. 3–7)</code></pre>
+  </section>
+
+  <section id="hormone2phenotype">
+    <h2>Companion tool: <code>hormone2phenotype</code></h2>
+    <div class="card">
+      <p>Extending <code>hormone2cell</code> from single-cell atlases to causal neuroendocrine circuits,
+      <a href="https://github.com/izu0421/sleepMenopause/tree/main/hormone2phenotype"><code>hormone2phenotype/</code></a>
+      is an installable Python package and CLI that maps any <code>(hormone, phenotype, sex)</code> query across
+      Mendelian randomisation, the 153-hormone Human Hormone Cell Atlas, and cell-conditioned AlphaGenome 2 into
+      publication-ready vector figures and an HTML dashboard.</p>
+<pre><code>pip install -e hormone2phenotype
+hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia --sex female --out outputs/bioT_insomnia_female</code></pre>
+    </div>
   </section>
 
   <section id="scripts">

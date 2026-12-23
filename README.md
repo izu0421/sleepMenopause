@@ -24,6 +24,12 @@ sleepMenopause/
 ├── .gitignore                 # excludes raw data, caches, secrets and outputs
 ├── HCA_Sub2_Table2C_hormones_v1.0.6_20260106_edited_testosterone_process.csv
 │                              # curated hormone->gene table (androgen/testosterone biosynthesis)
+├── hormone2phenotype/         # Companion Python package & CLI (hormone + phenotype + sex -> circuits & figures)
+│   ├── pyproject.toml
+│   ├── README.md
+│   ├── hormone2phenotype/     # cli.py, config.py, registry.py, mr.py, atlas.py, alphagenome.py, plotting.py, pipeline.py
+│   ├── examples/
+│   └── tests/
 └── scripts/
     ├── 01_population_age_sleep_comparison.py
     ├── 02_cohort_preprocessing_and_regression.Rmd
@@ -53,6 +59,17 @@ sleepMenopause/
         ├── make_suppl_fig6_mr_validation.py
         └── make_suppl_fig7_adrenal_female.py
 ```
+
+## Companion tool: `hormone2phenotype`
+
+Extending [`hormone2cell`](https://github.com/Teichlab/hormone2cell) from cell-type expression atlases to causal neuroendocrine circuits, [`hormone2phenotype/`](hormone2phenotype/README.md) is an installable Python package and CLI that takes `(hormone, phenotype, sex)` and runs Mendelian randomisation, Hormone Cell Atlas source/target & ageing analysis, and cell-conditioned AlphaGenome 2 mapping to generate publication figures and an HTML summary report:
+
+```bash
+pip install -e hormone2phenotype
+hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia --sex female --out outputs/bioT_insomnia_female
+```
+
+---
 
 ## Scripts index
 

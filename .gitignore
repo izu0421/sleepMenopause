@@ -45,10 +45,20 @@ results/
 # ---- Python ----
 __pycache__/
 *.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
 .ipynb_checkpoints/
 .venv/
 venv/
 env/
+
+# ---- hormone2phenotype generated outputs ----
+outputs/
+h2p_*/
+report.html
+circuit_summary.json
 
 # ---- System ----
 .DS_Store
