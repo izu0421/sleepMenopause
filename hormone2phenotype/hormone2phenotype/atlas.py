@@ -162,7 +162,7 @@ def run_atlas_stage(
         "testosterone", "androgens", "estradiol_17beta", "progesterone", "cortisol", "aldosterone"
     }:
         genes_of_interest = set(hormone.synthesis_genes) | set(hormone.receptor_genes)
-        if (cache / "pseudobulk_ovary_breast.csv").exists() and "Ovary" in (set(top_sources) | {"Ovary"}):
+        if (cache / "pseudobulk_ovary_breast.csv").exists() and "Ovary" in set(top_sources):
             pb = pd.read_csv(cache / "pseudobulk_ovary_breast.csv")
             ov_pb = pb[(pb["tissue"] == "Ovary") & (pb["cell_type"] == "theca_interna") & (pb["n_cells"] >= 10)]
             if genes_of_interest:

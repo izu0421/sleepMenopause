@@ -57,7 +57,8 @@ sleepMenopause/
         ├── make_suppl_fig4_ag2_flow.py
         ├── make_suppl_fig5_sc_ag2_qc.py
         ├── make_suppl_fig6_mr_validation.py
-        └── make_suppl_fig7_adrenal_female.py
+        ├── make_suppl_fig7_adrenal_female.py
+        └── make_suppl_fig8_cortisol_h2p.py
 ```
 
 ## Companion tool: `hormone2phenotype`
@@ -114,6 +115,7 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 | `scripts/figures/make_suppl_fig5_sc_ag2_qc.py` | Single-cell and AlphaGenome2 multi-donor concordance QC | Suppl. Fig. 5 |
 | `scripts/figures/make_suppl_fig6_mr_validation.py` | 6-panel female MR validation audit (FinnGen R13, UKB Female `MRlap`, LDSC, MVMR, reverse MR, UKB scatter, LOO) | Suppl. Fig. 6 |
 | `scripts/figures/make_suppl_fig7_adrenal_female.py` | 11-female 4-study adrenal cortical validation and age trajectories | Suppl. Fig. 7 |
+| `scripts/figures/make_suppl_fig8_cortisol_h2p.py` | `hormone2phenotype` CLI generalisability benchmark (CORNET cortisol → FinnGen R13 & UKB female depression, HCA reception & 11-female adrenal ZF) | Suppl. Fig. 8 |
 
 ## Included data table
 

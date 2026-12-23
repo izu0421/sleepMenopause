@@ -51,6 +51,7 @@ TISSUE_COL = {
     "Ovary": PLUM,
     "Breast": BLUE,
     "CerebralCortex": BLUE,
+    "Pituitary": AMBER,
 }
 TISSUE_LABEL = {
     "AdrenalGland": "Adrenal",
@@ -298,10 +299,10 @@ def plot_single_cell_figure(
         return None
     _apply_style()
 
-    has_ageing = (
-        atlas.ovary_pb is not None and not atlas.ovary_pb.empty
-        and atlas.adrenal_pb is not None and not atlas.adrenal_pb.empty
-    )
+    has_ovary = atlas.ovary_pb is not None and not atlas.ovary_pb.empty
+    has_adrenal = atlas.adrenal_pb is not None and not atlas.adrenal_pb.empty
+    has_ageing = has_ovary and has_adrenal
+    has_adrenal_only = has_adrenal and not has_ovary
 
     if has_ageing:
         fig = plt.figure(figsize=(8.27, 8.6), facecolor="white")
@@ -312,6 +313,13 @@ def plot_single_cell_figure(
         axB  = fig.add_subplot(gs[1, 0])
         axC  = fig.add_subplot(gs[1, 1])
         axD  = fig.add_subplot(gs[2, :])
+    elif has_adrenal_only:
+        fig = plt.figure(figsize=(8.27, 7.2), facecolor="white")
+        gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.05], hspace=0.38, wspace=0.34,
+                              left=0.12, right=0.97, top=0.94, bottom=0.08)
+        axA1 = fig.add_subplot(gs[0, 0])
+        axC  = fig.add_subplot(gs[0, 1])
+        axD  = fig.add_subplot(gs[1, :])
     else:
         fig = plt.figure(figsize=(8.27, 4.35), facecolor="white")
         gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.25], wspace=0.44,
@@ -402,9 +410,7 @@ def plot_single_cell_figure(
         for xi, g in enumerate(ad_genes):
             sg = ad_pb[ad_pb["gene"] == g]
             for grp_lbl, xoff, col in [("<50", -0.17, TEAL), (">=50", +0.17, RED)]:
-                vals = sg[sg["age_group"].astype(str).str.contains(grp_lbl.replace(">=", "50|>=50|post"), regex=True)]["mean_expr"].values
-                if len(vals) == 0:
-                    vals = sg[sg["age"] < 50]["mean_expr"].values if grp_lbl == "<50" else sg[sg["age"] >= 50]["mean_expr"].values
+                vals = sg[sg["age"] < 50]["mean_expr"].values if grp_lbl == "<50" else sg[sg["age"] >= 50]["mean_expr"].values
                 if len(vals) == 0:
                     continue
                 axC.plot([xi + xoff, xi + xoff], np.percentile(vals, [25, 75]), color=col, lw=1.3, alpha=0.65)
@@ -421,6 +427,38 @@ def plot_single_cell_figure(
         axC.set_ylim(-0.12, float(ad_pb["mean_expr"].max()) + 0.65)
         axC.set_title("d   Adrenal zona reticularis reserve (11 female donors)", loc="left", fontsize=7.5, fontweight="bold", color=NAVY, pad=7)
 
+    elif has_adrenal_only:
+        rng = np.random.default_rng(7)
+        ad_pb = atlas.adrenal_pb
+        zone_lbl = str(ad_pb["zone"].iloc[0]) if "zone" in ad_pb.columns else "Cortex"
+        zone_full = {"ZF": "zona fasciculata", "ZR": "zona reticularis", "ZG": "zona glomerulosa"}.get(zone_lbl, zone_lbl)
+        pref_order = list(hormone.synthesis_genes) + ["STAR", "CYP11A1", "CYP17A1", "HSD3B2", "CYP21A2", "CYP11B1"]
+        ad_genes = [g for g in dict.fromkeys(pref_order) if g in set(ad_pb["gene"])][:6]
+        lm_ad = atlas.adrenal_lmer.set_index("gene") if (atlas.adrenal_lmer is not None and "gene" in atlas.adrenal_lmer.columns) else None
+        for xi, g in enumerate(ad_genes):
+            sg = ad_pb[ad_pb["gene"] == g]
+            for grp_lbl, xoff, col in [("<50", -0.17, TEAL), (">=50", +0.17, RED)]:
+                vals = sg[sg["age"] < 50]["mean_expr"].values if grp_lbl == "<50" else sg[sg["age"] >= 50]["mean_expr"].values
+                if len(vals) == 0:
+                    continue
+                axC.plot([xi + xoff, xi + xoff], np.percentile(vals, [25, 75]), color=col, lw=1.3, alpha=0.65)
+                axC.plot([xi + xoff - 0.10, xi + xoff + 0.10], [np.median(vals)] * 2, color=NAVY, lw=1.6, zorder=4)
+                jit = rng.uniform(-0.045, 0.045, size=len(vals))
+                axC.scatter(xi + xoff + jit, vals, s=16, facecolor=col, edgecolor=NAVY, lw=0.45, zorder=3)
+            if lm_ad is not None and g in lm_ad.index:
+                pval = float(lm_ad.loc[g, "p_value"])
+                star = "***" if pval < 1e-3 else ("**" if pval < 0.01 else ("*" if pval < 0.05 else "ns"))
+                axC.text(xi, sg["mean_expr"].max() + 0.12, star, ha="center", va="bottom",
+                         fontsize=6.5, fontweight="bold", color=RED if star != "ns" else MUTED)
+        axC.set_xticks(range(len(ad_genes)), [f"$\\it{{{g}}}$" for g in ad_genes], fontsize=6.4)
+        axC.set_ylabel("Donor mean expression", fontsize=6.4)
+        axC.set_ylim(-0.12, float(ad_pb[ad_pb["gene"].isin(ad_genes)]["mean_expr"].max()) + 0.70)
+        axC.set_title(f"b   Adrenal {zone_full} synthesis (11 female donors)", loc="left", fontsize=7.5, fontweight="bold", color=NAVY, pad=7)
+        axC.legend(handles=[
+            Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
+            Line2D([], [], marker="o", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="Age \u226550 y"),
+        ], loc="upper right", frameon=False, fontsize=5.5)
+
     # Panel D (or B in 2-panel mode): Top phenotype-relevant target cell types
     tct = atlas.target_celltypes.iloc[::-1].reset_index(drop=True)
     pal_list = [TEAL, BLUE, PLUM, AMBER, RED]
@@ -435,7 +473,7 @@ def plot_single_cell_figure(
         if t == top_tissue:
             lbl.set_color(t_map[t]); lbl.set_fontweight("bold")
     axD.set_xlabel(f"Normalised {hormone.short_name} receiving strength", fontsize=6.4)
-    p_letter = "e" if has_ageing else "b"
+    p_letter = "e" if has_ageing else ("c" if has_adrenal_only else "b")
     axD.set_title(f"{p_letter}   Top {phenotype.short_name.lower()} target cell types ({', '.join(uniq_t)})",
                   loc="left", fontsize=7.5, fontweight="bold", color=NAVY, pad=7)
     axD.legend(

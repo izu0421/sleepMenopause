@@ -16,9 +16,10 @@ Supports two execution modes:
 
 from __future__ import annotations
 
+import gzip
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -94,37 +95,151 @@ def _detect_col(cols: List[str], candidates: Tuple[str, ...]) -> Optional[str]:
     return None
 
 
-def _read_gwas(path: Path) -> pd.DataFrame:
-    df = pd.read_csv(path, sep=None, engine="python")
-    cols = list(df.columns)
-    snp = _detect_col(cols, ("snp", "rsid", "rsids", "variant_id", "markername", "id"))
+def _open_text_head(path: Path) -> str:
+    with open(path, "rb") as fb:
+        magic = fb.read(2)
+    if magic == b"\x1f\x8b":
+        with gzip.open(path, "rt", errors="replace") as f:
+            return f.readline()
+    with open(path, "r", errors="replace") as f:
+        return f.readline()
+
+
+def _read_gwas(
+    path: Path,
+    max_pval: Optional[float] = None,
+    keep_snps: Optional[Set[str]] = None,
+    keep_chrpos: Optional[Set[Tuple[str, int]]] = None,
+) -> pd.DataFrame:
+    """Fast streaming GWAS reader supporting standard, GWAMA, FinnGen, and Neale UKB formats."""
+    hdr_line = _open_text_head(path)
+    if "\t" in hdr_line:
+        sep = "\t"
+    elif "," in hdr_line:
+        sep = ","
+    else:
+        sep = r"\s+"
+    cols = hdr_line.strip().split("\t") if sep == "\t" else (
+        hdr_line.strip().split(",") if sep == "," else hdr_line.strip().split()
+    )
+
+    snp = _detect_col(cols, ("snp", "rsid", "rsids", "rs_number", "variant_id", "markername", "id"))
+    variant_col = _detect_col(cols, ("variant",))
     beta = _detect_col(cols, ("beta", "b", "effect", "log_or"))
-    se = _detect_col(cols, ("se", "sebeta", "standard_error", "stderr"))
-    pval = _detect_col(cols, ("pval", "p", "p_value", "pvalue", "p.value"))
-    ea = _detect_col(cols, ("ea", "effect_allele", "a1", "alt", "allele1"))
+    se = _detect_col(cols, ("se", "sebeta", "stderr", "standard_error"))
+    pval = _detect_col(cols, ("pval", "p", "p_value", "pvalue", "p.value", "p-value"))
+    ea = _detect_col(cols, ("ea", "effect_allele", "a1", "alt", "allele1", "reference_allele"))
     oa = _detect_col(cols, ("oa", "other_allele", "a2", "ref", "allele2", "nea"))
     chrom = _detect_col(cols, ("chr", "chrom", "#chrom", "chromosome"))
     pos = _detect_col(cols, ("pos", "bp", "base_pair_location", "position"))
-    eaf = _detect_col(cols, ("eaf", "af_alt", "effect_allele_frequency", "maf", "freq"))
+    eaf = _detect_col(cols, ("eaf", "af_alt", "freq1", "effect_allele_frequency", "maf", "freq", "minor_af"))
 
-    missing = [k for k, v in [("SNP", snp), ("beta", beta), ("se", se), ("pval", pval), ("ea", ea), ("oa", oa)] if v is None]
+    is_neale = (snp is None and variant_col is not None)
+    if is_neale:
+        missing = [k for k, v in [("variant", variant_col), ("beta", beta), ("se", se), ("pval", pval)] if v is None]
+    else:
+        missing = [k for k, v in [("SNP", snp), ("beta", beta), ("se", se), ("pval", pval), ("ea", ea), ("oa", oa)] if v is None]
     if missing:
         raise ValueError(f"GWAS file {path} missing required columns: {missing} (found {cols})")
 
-    out = pd.DataFrame({
-        "SNP": df[snp].astype(str),
-        "beta": pd.to_numeric(df[beta], errors="coerce"),
-        "se": pd.to_numeric(df[se], errors="coerce"),
-        "pval": pd.to_numeric(df[pval], errors="coerce"),
-        "ea": df[ea].astype(str).str.upper(),
-        "oa": df[oa].astype(str).str.upper(),
-    })
-    if chrom and pos:
-        out["chr"] = df[chrom].astype(str).str.replace("^chr", "", regex=True)
-        out["pos"] = pd.to_numeric(df[pos], errors="coerce")
-    if eaf:
-        out["eaf"] = pd.to_numeric(df[eaf], errors="coerce")
-    return out.dropna(subset=["SNP", "beta", "se", "pval"])
+    usecols = sorted({c for c in (snp, variant_col, beta, se, pval, ea, oa, chrom, pos, eaf) if c is not None})
+    with open(path, "rb") as fb:
+        comp = "gzip" if fb.read(2) == b"\x1f\x8b" else None
+
+    frames: List[pd.DataFrame] = []
+    reader = pd.read_csv(
+        path,
+        sep=sep,
+        usecols=usecols,
+        compression=comp,
+        chunksize=500_000,
+        low_memory=False,
+    )
+    for ch in reader:
+        if max_pval is not None:
+            pv = pd.to_numeric(ch[pval], errors="coerce")
+            ch = ch[pv < max_pval]
+            if ch.empty:
+                continue
+
+        if is_neale:
+            vs = ch[variant_col].astype(str).str.split(":", expand=True)
+            if vs.shape[1] < 4:
+                continue
+            ch = ch.copy()
+            ch["_chr"] = vs[0].str.replace("^chr", "", regex=True)
+            ch["_pos"] = pd.to_numeric(vs[1], errors="coerce")
+            ch["_oa"] = vs[2].str.upper()
+            ch["_ea"] = vs[3].str.upper()
+            ch["_snp"] = ch["_chr"] + ":" + ch["_pos"].astype("Int64").astype(str)
+            if keep_chrpos is not None:
+                mask = [
+                    (c, int(p)) in keep_chrpos if pd.notna(p) else False
+                    for c, p in zip(ch["_chr"], ch["_pos"])
+                ]
+                ch = ch[mask]
+                if ch.empty:
+                    continue
+            out = pd.DataFrame({
+                "SNP": ch["_snp"],
+                "chr": ch["_chr"],
+                "pos": ch["_pos"],
+                "beta": pd.to_numeric(ch[beta], errors="coerce"),
+                "se": pd.to_numeric(ch[se], errors="coerce"),
+                "pval": pd.to_numeric(ch[pval], errors="coerce"),
+                "ea": ch["_ea"],
+                "oa": ch["_oa"],
+            })
+        else:
+            if keep_snps is not None:
+                s_ser = ch[snp].astype(str)
+                direct = s_ser.isin(keep_snps)
+                has_comma = s_ser.str.contains(",", regex=False)
+                if has_comma.any():
+                    sub_c = ch[direct | has_comma].copy()
+                    if sub_c.empty:
+                        continue
+                    # Expand comma-separated rsids (e.g. FinnGen) only on matching rows
+                    matched_rows = []
+                    for _, r in sub_c.iterrows():
+                        raw_s = str(r[snp])
+                        if raw_s in keep_snps:
+                            matched_rows.append(r)
+                        elif "," in raw_s:
+                            for tok in raw_s.split(","):
+                                if tok in keep_snps:
+                                    r2 = r.copy()
+                                    r2[snp] = tok
+                                    matched_rows.append(r2)
+                                    break
+                    if not matched_rows:
+                        continue
+                    ch = pd.DataFrame(matched_rows)
+                else:
+                    ch = ch[direct]
+                    if ch.empty:
+                        continue
+
+            out = pd.DataFrame({
+                "SNP": ch[snp].astype(str),
+                "beta": pd.to_numeric(ch[beta], errors="coerce"),
+                "se": pd.to_numeric(ch[se], errors="coerce"),
+                "pval": pd.to_numeric(ch[pval], errors="coerce"),
+                "ea": ch[ea].astype(str).str.upper(),
+                "oa": ch[oa].astype(str).str.upper(),
+            })
+            if chrom and pos:
+                out["chr"] = ch[chrom].astype(str).str.replace("^chr", "", regex=True)
+                out["pos"] = pd.to_numeric(ch[pos], errors="coerce")
+        if eaf and eaf in ch.columns:
+            out["eaf"] = pd.to_numeric(ch[eaf], errors="coerce")
+        out = out.dropna(subset=["SNP", "beta", "se", "pval"])
+        if not out.empty:
+            frames.append(out)
+
+    if not frames:
+        return pd.DataFrame(columns=["SNP", "beta", "se", "pval", "ea", "oa"])
+    return pd.concat(frames, ignore_index=True)
 
 
 def _distance_clump(df: pd.DataFrame, window_kb: int = 10_000) -> pd.DataFrame:
@@ -245,53 +360,110 @@ def _run_live_gwas_mr(
     phenotype: PhenotypeSpec,
     sex: str,
 ) -> MRResult:
-    exp_df = _read_gwas(cfg.paths.exposure_gwas_path)
-    out_df = _read_gwas(cfg.paths.outcome_gwas_path)
+    # Stream exposure up to suggestive 1e-5 so oligogenic hormones (e.g. cortisol)
+    # seamlessly report both genome-wide P < 5e-8 Wald ratio and suggestive P < 1e-5 IVW
+    read_thr = max(cfg.pval_threshold, 1e-5)
+    exp_df = _read_gwas(cfg.paths.exposure_gwas_path, max_pval=read_thr)
+    if exp_df.empty:
+        return MRResult(
+            status="unavailable",
+            mode_note=f"No exposure SNPs passed P < {read_thr:.1e} in {cfg.paths.exposure_gwas_path.name}.",
+        )
 
-    sig_exp = exp_df[exp_df["pval"] < cfg.pval_threshold].copy()
-    if len(sig_exp) < 2:
+    clumped_gw = _distance_clump(exp_df[exp_df["pval"] < cfg.pval_threshold], window_kb=cfg.clump_kb)
+    clumped_sug = _distance_clump(exp_df[exp_df["pval"] < 1e-5], window_kb=cfg.clump_kb)
+    pool_exp = clumped_sug if len(clumped_gw) < 3 else clumped_gw
+
+    need_snps = set(pool_exp["SNP"])
+    need_cp = (
+        set(zip(pool_exp["chr"].astype(str), pool_exp["pos"].astype(int)))
+        if ("chr" in pool_exp.columns and "pos" in pool_exp.columns and not pool_exp["pos"].isna().all())
+        else None
+    )
+    out_df = _read_gwas(cfg.paths.outcome_gwas_path, keep_snps=need_snps, keep_chrpos=need_cp)
+    if out_df.empty:
         return MRResult(
             status="unavailable",
-            mode_note=f"Fewer than 2 exposure SNPs passed P < {cfg.pval_threshold:.1e} in {cfg.paths.exposure_gwas_path.name}.",
+            mode_note=f"No instrument SNPs matched outcome GWAS {cfg.paths.outcome_gwas_path.name}.",
         )
-    clumped = _distance_clump(sig_exp, window_kb=cfg.clump_kb)
-    harm = _harmonise(clumped, out_df)
-    if len(harm) < 2:
+
+    # Support chr:pos matching if outcome used Neale UKB variant IDs
+    if not set(pool_exp["SNP"]).intersection(set(out_df["SNP"])) and "chr" in out_df.columns and "chr" in pool_exp.columns:
+        pool_exp = pool_exp.copy()
+        pool_exp["SNP"] = pool_exp["chr"].astype(str) + ":" + pool_exp["pos"].astype(int).astype(str)
+        clumped_gw = clumped_gw.copy()
+        clumped_gw["SNP"] = clumped_gw["chr"].astype(str) + ":" + clumped_gw["pos"].astype(int).astype(str)
+
+    harm_gw = _harmonise(clumped_gw, out_df) if not clumped_gw.empty else pd.DataFrame()
+    harm = _harmonise(pool_exp, out_df)
+    if harm.empty:
         return MRResult(
             status="unavailable",
-            mode_note=f"Only {len(harm)} harmonised SNPs overlapped between exposure and outcome GWAS.",
+            mode_note="Zero harmonised SNPs overlapped between exposure and outcome GWAS.",
         )
+
+    forest: List[MRRow] = []
+    # Include genome-wide Wald ratio when K=1..2 at P < 5e-8
+    if 1 <= len(harm_gw) < 3 and len(harm) > len(harm_gw):
+        if len(harm_gw) == 1:
+            r0 = harm_gw.iloc[0]
+            bw_g = float(r0["beta_out"] / r0["beta_exp"])
+            sw_g = float(r0["se_out"] / abs(r0["beta_exp"]))
+            pw_g = float(2.0 * stats.norm.sf(abs(bw_g / sw_g)))
+            forest.append(
+                MRRow(hormone.display_name, f"Wald ratio (P < {cfg.pval_threshold:.0e}, K = 1)", "beta",
+                      bw_g, sw_g, bw_g - 1.96 * sw_g, bw_g + 1.96 * sw_g, pw_g, 1)
+            )
+        else:
+            bg, sg, pg, _, _ = ivw_mre(harm_gw["beta_exp"].values, harm_gw["beta_out"].values, harm_gw["se_out"].values)
+            forest.append(
+                MRRow(hormone.display_name, f"IVW (P < {cfg.pval_threshold:.0e}, K = {len(harm_gw)})", "beta",
+                      bg, sg, bg - 1.96 * sg, bg + 1.96 * sg, pg, len(harm_gw))
+            )
 
     bx = harm["beta_exp"].values
     sx = harm["se_exp"].values
     by = harm["beta_out"].values
     sy = harm["se_out"].values
 
-    b_ivw, se_ivw, p_ivw, q, q_p = ivw_mre(bx, by, sy)
-    b_wm, se_wm, p_wm = weighted_median_mr(bx, by, sx, sy)
-    b_eg, se_eg, p_eg, int_eg, int_se, int_p = mr_egger(bx, by, sy)
+    used_thr = 1e-5 if len(clumped_gw) < 3 else cfg.pval_threshold
+    thr_tag = f" (P < {used_thr:.0e}, K = {len(harm)})" if len(clumped_gw) < 3 else ""
 
-    # Leave-one-out
-    loo_rows = []
-    for i in range(len(harm)):
-        mask = np.ones(len(harm), dtype=bool)
-        mask[i] = False
-        b_i, se_i, p_i, _, _ = ivw_mre(bx[mask], by[mask], sy[mask])
-        loo_rows.append({"SNP": harm.iloc[i]["SNP"], "b": b_i, "se": se_i, "p": p_i})
-    loo_df = pd.DataFrame(loo_rows)
-    loo_sig = int((loo_df["p"] < 0.05).sum())
+    if len(harm) == 1:
+        b_ivw = float(by[0] / bx[0])
+        se_ivw = float(sy[0] / abs(bx[0]))
+        p_ivw = float(2.0 * stats.norm.sf(abs(b_ivw / se_ivw)))
+        b_wm = se_wm = p_wm = np.nan
+        b_eg = se_eg = p_eg = int_eg = int_se = int_p = np.nan
+        loo_df = None
+        loo_sig = None
+        forest.append(MRRow(hormone.display_name, f"Wald ratio{thr_tag}", "beta", b_ivw, se_ivw,
+                            b_ivw - 1.96 * se_ivw, b_ivw + 1.96 * se_ivw, p_ivw, 1, is_primary=True))
+    else:
+        b_ivw, se_ivw, p_ivw, q, q_p = ivw_mre(bx, by, sy)
+        b_wm, se_wm, p_wm = weighted_median_mr(bx, by, sx, sy)
+        b_eg, se_eg, p_eg, int_eg, int_se, int_p = mr_egger(bx, by, sy)
 
-    forest = [
-        MRRow(hormone.display_name, "IVW (random effects)", "beta", b_ivw, se_ivw,
-              b_ivw - 1.96 * se_ivw, b_ivw + 1.96 * se_ivw, p_ivw, len(harm), is_primary=True),
-        MRRow(hormone.display_name, "Weighted median", "beta", b_wm, se_wm,
-              b_wm - 1.96 * se_wm, b_wm + 1.96 * se_wm, p_wm, len(harm)),
-    ]
-    if not np.isnan(b_eg):
-        forest.append(
-            MRRow(hormone.display_name, "MR-Egger", "beta", b_eg, se_eg,
-                  b_eg - 1.96 * se_eg, b_eg + 1.96 * se_eg, p_eg, len(harm))
-        )
+        loo_rows = []
+        for i in range(len(harm)):
+            mask = np.ones(len(harm), dtype=bool)
+            mask[i] = False
+            b_i, se_i, p_i, _, _ = ivw_mre(bx[mask], by[mask], sy[mask])
+            loo_rows.append({"SNP": harm.iloc[i]["SNP"], "b": b_i, "se": se_i, "p": p_i})
+        loo_df = pd.DataFrame(loo_rows)
+        loo_sig = int((loo_df["p"] < 0.05).sum())
+
+        forest.extend([
+            MRRow(hormone.display_name, f"IVW (random effects){thr_tag}", "beta", b_ivw, se_ivw,
+                  b_ivw - 1.96 * se_ivw, b_ivw + 1.96 * se_ivw, p_ivw, len(harm), is_primary=True),
+            MRRow(hormone.display_name, f"Weighted median{thr_tag}", "beta", b_wm, se_wm,
+                  b_wm - 1.96 * se_wm, b_wm + 1.96 * se_wm, p_wm, len(harm)),
+        ])
+        if not np.isnan(b_eg):
+            forest.append(
+                MRRow(hormone.display_name, f"MR-Egger{thr_tag}", "beta", b_eg, se_eg,
+                      b_eg - 1.96 * se_eg, b_eg + 1.96 * se_eg, p_eg, len(harm))
+            )
 
     summary_df = pd.DataFrame([
         {"exposure": hormone.display_name, "outcome": phenotype.display_name, "sex": sex,
@@ -300,9 +472,15 @@ def _run_live_gwas_mr(
         for r in forest
     ])
 
+    scatter_methods: Dict[str, Tuple[float, float, float]] = {"IVW": (b_ivw, 0.0, p_ivw)}
+    if not np.isnan(b_wm):
+        scatter_methods["Weighted median"] = (b_wm, 0.0, p_wm)
+    if not np.isnan(b_eg):
+        scatter_methods["MR-Egger"] = (b_eg, int_eg, p_eg)
+
     return MRResult(
         status="completed_live",
-        mode_note=f"Live two-sample MR ({len(harm)} harmonised SNPs, P < {cfg.pval_threshold:.0e}, {cfg.clump_kb/1000:.0f} Mb window).",
+        mode_note=f"Live two-sample MR ({len(harm)} harmonised SNPs, P < {used_thr:.0e}, {cfg.clump_kb/1000:.0f} Mb window).",
         primary_beta=b_ivw,
         primary_se=se_ivw,
         primary_pval=p_ivw,
@@ -311,14 +489,10 @@ def _run_live_gwas_mr(
         primary_or_hi=float(np.exp(b_ivw + 1.96 * se_ivw)),
         primary_nsnp=len(harm),
         egger_intercept_p=None if np.isnan(int_p) else int_p,
-        loo_sig_fraction=f"{loo_sig}/{len(harm)}",
+        loo_sig_fraction=f"{loo_sig}/{len(harm)}" if loo_sig is not None else None,
         forest_rows=forest,
         scatter_df=harm,
-        scatter_methods={
-            "IVW": (b_ivw, 0.0, p_ivw),
-            "Weighted median": (b_wm, 0.0, p_wm),
-            "MR-Egger": (b_eg, int_eg, p_eg),
-        },
+        scatter_methods=scatter_methods,
         scatter_title=f"{hormone.short_name} ({sex}) \u2192 {phenotype.short_name} (K = {len(harm)})",
         loo_df=loo_df,
         summary_table=summary_df,
