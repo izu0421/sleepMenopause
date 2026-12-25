@@ -65,7 +65,7 @@
 <main class="wrap">
   <section id="overview">
     <h2>Overview</h2>
-    <p>The project combines population and clinical cohort analyses, zero-overlap
+    <p>The project combines population and clinical cohort analyses, sex-stratified
     Mendelian randomisation, multi-donor single-cell transcriptomics, and
     cell-conditioned variant-to-gene modelling (AlphaGenome2) to dissect
     perimenopausal sleep disruption and the role of bioavailable androgens in
@@ -83,12 +83,11 @@
 ├── CITATION.cff
 ├── .gitignore
 ├── HCA_Sub2_Table2C_hormones_v1.0.6_20260106_edited_testosterone_process.csv
-├── hormone2phenotype/   # Installable Python package &amp; CLI (hormone + phenotype + sex -&gt; circuits &amp; figures)
 └── scripts/
     ├── 01_population_age_sleep_comparison.py
     ├── 02_cohort_preprocessing_and_regression.Rmd
     ├── 03_hormone_cell_atlas_overview.R
-    ├── mr/              # Zero-overlap FinnGen R13 + UKB Female MR, MRlap, LDSC, MVMR, coloc
+    ├── mr/              # FinnGen R13 + UKB Female MR, MRlap, LDSC, MVMR, coloc
     ├── single_cell/     # Ovary &amp; 11-female adrenal REML lmer + HCA UMAP projection
     ├── alphagenome/     # Multi-donor cell-conditioned AlphaGenome2 scoring
     └── figures/         # Publication figure scripts (Figs. 1, 5–7 &amp; Suppl. Figs. 3–8)</code></pre>
@@ -98,14 +97,13 @@
     <h2>Companion tool: <code>hormone2phenotype</code></h2>
     <div class="card">
       <p>Extending <code>hormone2cell</code> from single-cell atlases to causal neuroendocrine circuits,
-      <a href="https://github.com/izu0421/sleepMenopause/tree/main/hormone2phenotype"><code>hormone2phenotype/</code></a>
-      is an installable Python package and CLI that maps any <code>(hormone, phenotype, sex)</code> query across
-      Mendelian randomisation, the 153-hormone Human Hormone Cell Atlas, and cell-conditioned AlphaGenome 2 into
-      publication-ready vector figures and an HTML dashboard. See the executed
-      <a href="https://github.com/izu0421/sleepMenopause/blob/main/hormone2phenotype/examples/hormone2phenotype_quickstart.ipynb">quickstart notebook</a>
-      for a full end-to-end walkthrough.</p>
-<pre><code>pip install -e hormone2phenotype
-hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia --sex female --out outputs/bioT_insomnia_female</code></pre>
+      our standalone Python package, CLI, and interactive Google Colab app are maintained at
+      <a href="https://github.com/izu0421/hormone2phenotype"><code>github.com/izu0421/hormone2phenotype</code></a>.
+      Launch the interactive 4-step workflow directly in
+      <a href="https://colab.research.google.com/github/izu0421/hormone2phenotype/blob/main/colab/hormone2phenotype_colab_app.ipynb">Google Colab</a>
+      (with bundled 3-organ female single-cell <code>.h5ad</code> and direct public GWAS downloaders).</p>
+<pre><code>pip install "git+https://github.com/izu0421/hormone2phenotype.git#egg=hormone2phenotype[singlecell]"
+hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia --sex female --h5ad female_endocrine_axis --out outputs/bioT_insomnia_female</code></pre>
     </div>
   </section>
 
@@ -128,8 +126,8 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
       <tbody>
         <tr><td><a href="https://github.com/izu0421/sleepMenopause/blob/main/scripts/mr/01_run_mr_ukb_and_r12_validation.R"><code>scripts/mr/01_run_mr_ukb_and_r12_validation.R</code></a></td><td>R</td><td>Sex-matched UKB Female &amp; FinnGen R12 MR (1000G EUR, <code>r²&lt;0.001</code>, both-sides <code>r²≥0.8</code> proxies, LD-correlated IVW, locus exclusions, reverse MR).</td><td>Fig.&nbsp;5, Suppl.&nbsp;6</td></tr>
         <tr><td><a href="https://github.com/izu0421/sleepMenopause/blob/main/scripts/mr/02_run_mrlap_ldsc_mvmr.py"><code>scripts/mr/02_run_mrlap_ldsc_mvmr.py</code></a></td><td>Python</td><td>Bivariate LDSC (<code>gcov_int</code>, <code>r_g</code>), <code>MRlap</code> overlap correction on UKB Female insomnia, and Sanderson–Windmeijer MVMR (<code>F_SW</code>).</td><td>Fig.&nbsp;5, Suppl.&nbsp;6</td></tr>
-        <tr><td><a href="https://github.com/izu0421/sleepMenopause/blob/main/scripts/mr/03_run_mr_finngen_r13.R"><code>scripts/mr/03_run_mr_finngen_r13.R</code></a></td><td>R</td><td>Zero-overlap FinnGen R13 <code>F5_INSOMNIA</code> MR (1000G EUR, <code>r²&lt;0.001</code>), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI sensitivity and reverse MR.</td><td>Fig.&nbsp;5, Suppl.&nbsp;6</td></tr>
-        <tr><td><a href="https://github.com/izu0421/sleepMenopause/blob/main/scripts/mr/04_run_r13_coloc_mvmr_ldsc.py"><code>scripts/mr/04_run_r13_coloc_mvmr_ldsc.py</code></a></td><td>Python</td><td>Per-locus <code>coloc.abf</code>, FinnGen R13 female MVMR, LDSC zero-overlap proof, and UKB Female + FinnGen R13 liability-scale meta-analysis.</td><td>Fig.&nbsp;5, Suppl.&nbsp;6</td></tr>
+        <tr><td><a href="https://github.com/izu0421/sleepMenopause/blob/main/scripts/mr/03_run_mr_finngen_r13.R"><code>scripts/mr/03_run_mr_finngen_r13.R</code></a></td><td>R</td><td>Two-sample FinnGen R13 <code>F5_INSOMNIA</code> MR (1000G EUR, <code>r²&lt;0.001</code>), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI sensitivity and reverse MR.</td><td>Fig.&nbsp;5, Suppl.&nbsp;6</td></tr>
+        <tr><td><a href="https://github.com/izu0421/sleepMenopause/blob/main/scripts/mr/04_run_r13_coloc_mvmr_ldsc.py"><code>scripts/mr/04_run_r13_coloc_mvmr_ldsc.py</code></a></td><td>Python</td><td>Per-locus <code>coloc.abf</code>, FinnGen R13 female MVMR, LDSC genetic correlation diagnostics, and UKB Female + FinnGen R13 liability-scale meta-analysis.</td><td>Fig.&nbsp;5, Suppl.&nbsp;6</td></tr>
       </tbody>
     </table>
 

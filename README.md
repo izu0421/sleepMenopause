@@ -3,7 +3,7 @@
 Analysis code for the study **"Multimodal mapping associates age-related
 androgen decline with perimenopausal sleep-onset disruption."**
 
-The project integrates population and clinical cohort analyses, zero-overlap
+The project integrates population and clinical cohort analyses, sex-stratified
 Mendelian randomisation, multi-donor single-cell transcriptomics, and
 cell-conditioned variant-to-gene modelling (AlphaGenome2) to dissect
 perimenopausal sleep disruption and the role of bioavailable androgens in
@@ -24,12 +24,6 @@ sleepMenopause/
 ├── .gitignore                 # excludes raw data, caches, secrets and outputs
 ├── HCA_Sub2_Table2C_hormones_v1.0.6_20260106_edited_testosterone_process.csv
 │                              # curated hormone->gene table (androgen/testosterone biosynthesis)
-├── hormone2phenotype/         # Companion Python package & CLI (hormone + phenotype + sex -> circuits & figures)
-│   ├── pyproject.toml
-│   ├── README.md
-│   ├── hormone2phenotype/     # cli.py, config.py, registry.py, mr.py, atlas.py, alphagenome.py, plotting.py, pipeline.py
-│   ├── examples/
-│   └── tests/
 └── scripts/
     ├── 01_population_age_sleep_comparison.py
     ├── 02_cohort_preprocessing_and_regression.Rmd
@@ -63,11 +57,13 @@ sleepMenopause/
 
 ## Companion tool: `hormone2phenotype`
 
-Extending [`hormone2cell`](https://github.com/Teichlab/hormone2cell) from cell-type expression atlases to causal neuroendocrine circuits, [`hormone2phenotype/`](hormone2phenotype/README.md) is an installable Python package and CLI that takes `(hormone, phenotype, sex)` and runs Mendelian randomisation, Hormone Cell Atlas source/target & ageing analysis, and cell-conditioned AlphaGenome 2 mapping to generate publication figures and an HTML summary report. See the executed walkthrough notebook at [`hormone2phenotype/examples/hormone2phenotype_quickstart.ipynb`](hormone2phenotype/examples/hormone2phenotype_quickstart.ipynb).
+Extending [`hormone2cell`](https://github.com/Teichlab/hormone2cell) from cell-type expression atlases to causal neuroendocrine circuits, our standalone companion Python package, CLI, and interactive Google Colab app live at **[`izu0421/hormone2phenotype`](https://github.com/izu0421/hormone2phenotype)**.
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/izu0421/hormone2phenotype/blob/main/colab/hormone2phenotype_colab_app.ipynb)
 
 ```bash
-pip install -e hormone2phenotype
-hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia --sex female --out outputs/bioT_insomnia_female
+pip install "git+https://github.com/izu0421/hormone2phenotype.git#egg=hormone2phenotype[singlecell]"
+hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia --sex female --h5ad female_endocrine_axis --out outputs/bioT_insomnia_female
 ```
 
 ---
@@ -86,8 +82,8 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 |--------|----------|--------------|------------|
 | `scripts/mr/01_run_mr_ukb_and_r12_validation.R` | R | Two-sample MR across female Bioavailable T, Total T, SHBG and BMI (Ruth et al. 2020; Neale UKB) vs sex-matched UKB Female/Male insomnia and FinnGen R12 using 1000G EUR (`r² < 0.001`, `10 Mb`, both-sides `r² ≥ 0.8` proxies), Burgess LD-correlated IVW (`r² < 0.3`), locus exclusions and reverse MR. | Figure 5, Suppl. Fig. 6 |
 | `scripts/mr/02_run_mrlap_ldsc_mvmr.py` | Python | Exact bivariate LDSC (`gcov_int` empirical overlap and `r_g`), `MRlap` overlap/Winner's-curse correction on UKB Female insomnia, and Sanderson–Windmeijer multivariable MR (`F_SW`). | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/03_run_mr_finngen_r13.R` | R | Zero-overlap FinnGen R13 `F5_INSOMNIA` MR (1000G EUR, `r² < 0.001`, both-sides `r² ≥ 0.8` proxies), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI pleiotropy exclusions, reverse MR and ±250 kb locus slicing for colocalisation. | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/04_run_r13_coloc_mvmr_ldsc.py` | Python | Exact `coloc.abf` across every instrument locus, FinnGen R13 female MVMR (`F_SW`), LDSC zero-overlap verification, and independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13). | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/03_run_mr_finngen_r13.R` | R | Two-sample FinnGen R13 `F5_INSOMNIA` MR (1000G EUR, `r² < 0.001`, both-sides `r² ≥ 0.8` proxies), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI pleiotropy exclusions, reverse MR and ±250 kb locus slicing for colocalisation. | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/04_run_r13_coloc_mvmr_ldsc.py` | Python | Exact `coloc.abf` across every instrument locus, FinnGen R13 female MVMR (`F_SW`), LDSC genetic correlation diagnostics, and independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13). | Figure 5, Suppl. Fig. 6 |
 
 ### Single-cell transcriptomics (`scripts/single_cell/`)
 | Script | Language | What it does | Manuscript |
@@ -107,7 +103,7 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 | Script | Output | Manuscript |
 |--------|--------|------------|
 | `scripts/figures/make_fig1_age_sleep.py` | Age-stratified female sleep domains | Figure 1 |
-| `scripts/figures/make_fig5_mr.py` | Single-row female MR forest + table & FinnGen R13 SNP scatter | Figure 5 |
+| `scripts/figures/make_fig5_mr.py` | Single-row MR study-design schematic (with GWAS Ns), female MR forest + table & FinnGen R13 SNP scatter | Figure 5 |
 | `scripts/figures/make_fig6_single_cell.py` | 3-organ schematic, projected 11-female adrenal UMAP, ovary/adrenal `lmer`, and neurons-only brain `AR` | Figure 6 |
 | `scripts/figures/make_fig7_alphagenome.py` | Cell-conditioned AlphaGenome2 adrenal/ovary/hypothalamic variant-to-gene targets | Figure 7 |
 | `scripts/figures/make_suppl_fig3_hca.py` | Pan-tissue female `AR` expression, breast sensitivity and HCA overview | Suppl. Fig. 3 |
