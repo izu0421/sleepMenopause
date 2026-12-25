@@ -176,6 +176,6 @@ Correspondence: Yizhou Yu and Louise Newson.
 
 ## License
 
-Free for academic, research and other non-commercial use with attribution.
-**Commercial use requires a separate license** from the authors — see
+Free for academic and non-commercial use with attribution.
+**Commercial use requires a paid commercial license** from the authors — see
 [`LICENSE`](LICENSE).
