@@ -2,13 +2,18 @@
 """
 Exact Bivariate LDSC + MRlap Overlap & Winner's Curse Correction +
 Sanderson-Windmeijer Multivariable MR (MVMR) across:
-  Exposures : Bioavailable T (F), Total T (F), SHBG (F), BMI (F)
-  Outcomes  : FinnGen R12 Insomnia, FinnGen R12 Sleep Dis.,
+  Exposures : Bioavailable T (F), Total T (F), BMI (F)
+              (SHBG (F) only as a second exposure in MVMR, not univariable)
+  Outcomes  : FinnGen R13 Insomnia, FinnGen R13 Sleep Dis.,
               UKB Insomnia (Female), UKB Insomnia (Male), UKB Insomnia (Both)
 
 Uses official 1000G EUR HapMap3 LD scores (eur_w_ld_chr) and exact
-harmonised MVMR union SNP tables from 16_run_mr_validation.R.
+harmonised MVMR union SNP tables from 01_run_mr_ukb_and_finngen_validation.R.
 Never modifies original mr_reproduction/ files.
+
+2026-12 fixes: FinnGen R12 replaced by R13; MVMR Q_A now the
+Sanderson-Windmeijer statistic (includes exposure uncertainty and
+cross-exposure covariance); HapMap3 Z cache signed against input files.
 """
 
 import gzip
@@ -18,7 +23,7 @@ import pandas as pd
 from scipy import stats, optimize
 
 BASE_DIR  = os.environ.get("SLEEP_MENOPAUSE_DIR", ".")
-MR_DATA   = os.path.join(BASE_DIR, "mr_reproduction/data")
+MR_DATA   = os.environ.get("MR_DATA_DIR", os.path.join(BASE_DIR, "mr_reproduction/data"))
 RAW_DIR   = os.environ.get("MR_RAW_DIR", "./data/mr_raw")
 CACHE_DIR = os.environ.get("MR_CACHE_DIR", "./cache/mr_validation")
 OUT_DIR   = os.path.join(BASE_DIR, "remade_figures/data_cache")
@@ -36,8 +41,8 @@ TRAIT_SPECS = {
     "UKB_Female":  ("neale",   os.path.join(RAW_DIR, "neale_1200_female.tsv.bgz"),               193987.0),
     "UKB_Male":    ("neale",   os.path.join(RAW_DIR, "neale_1200_male.tsv.bgz"),                 166751.0),
     "UKB_Both":    ("neale",   os.path.join(MR_DATA, "neale/1200.gwas.imputed_v3.both_sexes.tsv.bgz"), 360738.0),
-    "FG_Insomnia": ("finngen", os.path.join(RAW_DIR, "finngen_R12_F5_INSOMNIA.gz"),              497539.0),
-    "FG_Sleep":    ("finngen", os.path.join(RAW_DIR, "finngen_R12_SLEEP.gz"),                    500348.0),
+    "FG_Insomnia": ("finngen", os.path.join(RAW_DIR, "finngen_R13_F5_INSOMNIA.gz"),              483667.0),
+    "FG_Sleep":    ("finngen", os.path.join(RAW_DIR, "finngen_R13_SLEEP.gz"),                    500000.0),
 }
 
 TRAIT_LABELS = {
@@ -48,8 +53,8 @@ TRAIT_LABELS = {
     "UKB_Female":  "UKB Insomnia (Female)",
     "UKB_Male":    "UKB Insomnia (Male)",
     "UKB_Both":    "UKB Insomnia (Both)",
-    "FG_Insomnia": "FinnGen R12 Insomnia",
-    "FG_Sleep":    "FinnGen R12 Sleep Dis.",
+    "FG_Insomnia": "FinnGen R13 Insomnia",
+    "FG_Sleep":    "FinnGen R13 Sleep Dis.",
 }
 
 
@@ -198,15 +203,23 @@ def extract_z_for_trait(trait_key, panel):
     return z_arr, n_arr
 
 
+def input_signature():
+    """Input files + sizes; a cached Z matrix built from other inputs is rebuilt."""
+    return "|".join(f"{k}={os.path.basename(v[1])}:{os.path.getsize(v[1])}" for k, v in sorted(TRAIT_SPECS.items()))
+
+
 def get_hm3_zmatrix():
     cache_npz = os.path.join(CACHE_DIR, "hm3_zscores_all9.npz")
     panel, M_total = load_hm3_panel()
+    sig = input_signature() + f"|panel={len(panel)}"
     if os.path.exists(cache_npz):
-        print("[1/4] Loading cached HapMap3 aligned Z-score matrix ...", flush=True)
         npz = np.load(cache_npz)
-        Z = {k: npz[f"Z_{k}"] for k in TRAIT_SPECS}
-        N = {k: npz[f"N_{k}"] for k in TRAIT_SPECS}
-        return panel, M_total, Z, N
+        if "signature" in npz.files and str(npz["signature"]) == sig:
+            print("[1/4] Loading cached HapMap3 aligned Z-score matrix ...", flush=True)
+            Z = {k: npz[f"Z_{k}"] for k in TRAIT_SPECS}
+            N = {k: npz[f"N_{k}"] for k in TRAIT_SPECS}
+            return panel, M_total, Z, N
+        print("[1/4] HapMap3 Z cache stale or unsigned, rebuilding ...", flush=True)
 
     print("[1/4] Aligning all 9 full GWAS to HapMap3 EUR panel for bivariate LDSC ...", flush=True)
     Z, N = {}, {}
@@ -216,6 +229,7 @@ def get_hm3_zmatrix():
         Z[k] = z_a; N[k] = n_a
         save_dict[f"Z_{k}"] = z_a
         save_dict[f"N_{k}"] = n_a
+    save_dict["signature"] = np.array(sig)
     np.savez_compressed(cache_npz, **save_dict)
     return panel, M_total, Z, N
 
@@ -557,6 +571,13 @@ def run_mvmr_model(df, exp_tags, out_tag, gcov_int_mat):
         Q_sw = float(np.sum(((xk - Xo @ delta) ** 2) / v_j))
         F_SW[k] = Q_sw / (K - (p - 1))
 
+    # --- 2b) Sanderson-Windmeijer Q_A: heterogeneity allowing for exposure
+    #         uncertainty and cross-exposure covariance (Sanderson et al. 2021)
+    St = Sx * theta[None, :]
+    var_A = sy ** 2 + np.sum((St @ R_exp) * St, axis=1)
+    Q_SW = float(np.sum(resid ** 2 / var_A))
+    Q_SW_p = float(stats.chi2.sf(Q_SW, K - p))
+
     # --- 3) MVMR-Egger (orient first exposure positive per Rees et al. 2017) ---
     sgn = np.where(X[:, 0] >= 0, 1.0, -1.0)
     X_eg = np.column_stack([np.ones(K), X * sgn[:, None]])
@@ -585,8 +606,10 @@ def run_mvmr_model(df, exp_tags, out_tag, gcov_int_mat):
             p_mvmr=p_ivw[k],
             F_SW=F_SW[k],
             F_marg=F_marg[k],
-            Q_A=Q_A,
-            Q_A_p=Q_A_p,
+            Q_ivw=Q_A,
+            Q_ivw_p=Q_A_p,
+            Q_A=Q_SW,
+            Q_A_p=Q_SW_p,
             b_egger=beta_eg[k + 1],
             se_egger=se_eg[k + 1],
             p_egger=p_eg[k + 1],
@@ -610,7 +633,8 @@ def main():
         r = h2_res[k]
         print(f"  h2 [{k:12s}]: h2={r['h2']:.4f} (SE {r['h2_se']:.4f}), int={r['intercept']:.4f}, mean_chi2={r['mean_chi2']:.3f}", flush=True)
 
-    exp_keys = ["BioT", "TotalT", "SHBG", "BMI"]
+    exp_keys = ["BioT", "TotalT", "BMI"]                 # univariable exposures
+    mvmr_exp_keys = ["BioT", "TotalT", "SHBG", "BMI"]   # exposures entering MVMR
     out_keys = ["FG_Insomnia", "FG_Sleep", "UKB_Female", "UKB_Male", "UKB_Both"]
 
     ldsc_rows = []
@@ -633,8 +657,8 @@ def main():
 
     # Bivariate LDSC: exposure x exposure (needed for exact Sanderson-Windmeijer F_SW covariance!)
     gcov_int_exp_mat = {}
-    for i, e1 in enumerate(exp_keys):
-        for j, e2 in enumerate(exp_keys):
+    for i, e1 in enumerate(mvmr_exp_keys):
+        for j, e2 in enumerate(mvmr_exp_keys):
             if j <= i:
                 continue
             b = ldsc_bivar(Z[e1], N[e1], Z[e2], N[e2], l2, M_total, h2_res[e1], h2_res[e2])
@@ -668,7 +692,7 @@ def main():
     # ------------------------------------------------------------------
     print("\n[3/4] Running exact MRlap sample-overlap & Winner's curse correction ...", flush=True)
     # Pull exact harmonised r2 < 0.001 SNPs from the exported MVMR union / univariable SNP tables
-    # Even cleaner: load the individual univariable clumped SNPs exported by 16_run_mr_validation.R!
+    # Load the univariable clumped SNPs exported by 01_run_mr_ukb_and_finngen_validation.R
     mrlap_rows = []
     # We read the harmonised r2 < 0.001 SNP tables from CACHE_DIR/univ_harm_<tag>.tsv
     for ek in exp_keys:
@@ -696,6 +720,7 @@ def main():
             res.update(dict(
                 exposure=TRAIT_LABELS[ek], exp_tag=ek,
                 outcome=TRAIT_LABELS[ok], out_tag=ok,
+                n_x=n_x, n_y=n_y,
                 gcov_int=gint, gcov_int_se=gint_se,
                 rg=ldsc_df.loc[(ldsc_df["tag1"] == ek) & (ldsc_df["tag2"] == ok), "rg"].values[0],
             ))
@@ -739,7 +764,7 @@ def main():
     mvmr_df.to_csv(os.path.join(OUT_DIR, "mr_validation_mvmr.tsv"), sep="\t", index=False)
 
     print("\n=== MVMR HEADLINE RESULTS (Sanderson-Windmeijer IVW + F_SW) ===")
-    show_mvmr = mvmr_df[["model", "out_tag", "exp_tag", "nsnp", "b_mvmr", "se_mvmr", "p_mvmr", "F_SW", "egger_int_p"]]
+    show_mvmr = mvmr_df[["model", "out_tag", "exp_tag", "nsnp", "b_mvmr", "se_mvmr", "p_mvmr", "F_SW", "Q_A_p"]]
     print(show_mvmr.to_string(index=False, float_format=lambda x: f"{x:.4g}"))
     print("\nDone! Saved mr_validation_ldsc.tsv, mr_validation_mrlap.tsv, and mr_validation_mvmr.tsv.")
 

@@ -3,15 +3,22 @@
 FinnGen R13 Companion Analysis Suite:
   1. Exact coloc.abf (Giambartolomei 2014 / Wallace coloc v5 exact formula,
      sd_prior_quant = 0.15, sd_prior_cc = 0.20, p1=1e-4, p2=1e-4, p12=1e-5,
-     plus Zuber 2022 conditional colocalisation) at every Female Bioavailable T
+     plus a conditional rule: H4/(H3+H4) > 0.8 with H3, H4 < 0.2) at every Female Bioavailable T
      and Female Total T instrument (+/-250 kb window) against FinnGen R13 F5_INSOMNIA.
   2. Cross-checks colocalising loci against our AlphaGenome2 variant/gene tables
      and annotates nearest genes via local GENCODE / Ensembl gene table if available.
-  3. MVMR on FinnGen R13 (BioT/TotalT + SHBG + BMI) with exact Sanderson-Windmeijer
-     conditional F-statistics (F_SW) and Q_A heterogeneity.
+  3. MVMR-IVW on FinnGen R13 (BioT/TotalT + SHBG +/- BMI) with Sanderson-Windmeijer
+     conditional F-statistics (F_SW) and Q_A, both allowing for the covariance
+     between exposure estimates (same UK Biobank sample; LDSC cross-trait
+     intercepts from 02_run_mrlap_ldsc_mvmr.py).
   4. LDSC bivariate genetic correlation (r_g) & cross-trait intercept (gcov_int)
-     for Female BioT / Total T / SHBG / BMI vs FinnGen R13 F5_INSOMNIA.
-  5. Independent-cohort liability-scale meta-analysis: UKB Female + FinnGen R13!
+     for Female BioT / Total T / BMI vs FinnGen R13 F5_INSOMNIA.
+  5. Independent-cohort liability-scale meta-analysis: UKB Female + FinnGen R13
+     (single source used by make_fig5_mr.py).
+
+2026-12 fixes: covariance-aware F_SW and Q_A; FinnGen multi-allelic rows
+matched on alleles in coloc; SHBG dropped as a univariable exposure; R12
+outcomes replaced by R13.
 
 Outputs -> remade_figures/data_cache/mr_r13_{coloc,mvmr,ldsc,meta}.tsv
 """
@@ -25,7 +32,8 @@ from scipy import stats
 from scipy.special import logsumexp
 
 BASE = os.environ.get("SLEEP_MENOPAUSE_DIR", ".")
-MR_DATA = os.path.join(BASE, "mr_reproduction/data")
+MR_DATA = os.environ.get("MR_DATA_DIR", os.path.join(BASE, "mr_reproduction/data"))
+MR_CACHE_DIR = os.environ.get("MR_CACHE_DIR", "./cache/mr_validation")
 RAW_DIR = os.environ.get("MR_RAW_DIR", "./data/mr_raw")
 CACHE_DIR = os.environ.get("MR_R13_CACHE_DIR", "./cache/mr_r13")
 OUT_DIR = os.path.join(BASE, "remade_figures/data_cache")
@@ -77,7 +85,8 @@ def coloc_abf_exact(b1, v1, b2, v2, snps, p1=1e-4, p2=1e-4, p12=1e-5,
 def run_coloc_suite():
     print("[1/4] Running exact coloc.abf across +/-250 kb instrument windows (FinnGen R13) ...")
     fg = pd.read_csv(os.path.join(CACHE_DIR, "coloc_out_FG_R13.tsv.gz"), sep="\t")
-    fg = fg.drop_duplicates("SNP").set_index("SNP")
+    # Keep all allele rows (multi-allelic sites); the allele-matching row is chosen after the join
+    fg = fg.set_index("SNP")
 
     # Optional cross-reference with AlphaGenome2 contextualised genes/variants
     ag_path = os.path.join(BASE, "alphagenome_variant_gene_celltype/variant_gene_celltype_contextualised.csv")
@@ -105,17 +114,19 @@ def run_coloc_suite():
         locus_map = dict(zip(leads["lead"], leads["locus"]))
 
         for lead, grp in exp_df.groupby("lead", sort=False):
-            m = grp.join(fg, on="SNP", how="inner", rsuffix="_o")
+            m = grp.merge(fg, left_on="SNP", right_index=True, how="inner", suffixes=("", "_o")).reset_index(drop=True)
             if len(m) < 5:
                 continue
             same = (m["effect_allele"] == m["effect_allele_o"]) & (m["other_allele"] == m["other_allele_o"])
             flip = (m["effect_allele"] == m["other_allele_o"]) & (m["other_allele"] == m["effect_allele_o"])
             m = m[same | flip].copy()
+            m = m[~m["SNP"].duplicated()].reset_index(drop=True)
             if len(m) < 5:
                 continue
+            same = (m["effect_allele"] == m["effect_allele_o"]) & (m["other_allele"] == m["other_allele_o"])
             b1 = m["beta"].to_numpy(dtype=float)
             v1 = (m["se"].to_numpy(dtype=float)) ** 2
-            b2 = np.where(same.loc[m.index], m["beta_o"].to_numpy(dtype=float), -m["beta_o"].to_numpy(dtype=float))
+            b2 = np.where(same, m["beta_o"].to_numpy(dtype=float), -m["beta_o"].to_numpy(dtype=float))
             v2 = (m["se_o"].to_numpy(dtype=float)) ** 2
             ok = np.isfinite(b1) & np.isfinite(v1) & (v1 > 0) & np.isfinite(b2) & np.isfinite(v2) & (v2 > 0)
             if ok.sum() < 5:
@@ -127,7 +138,7 @@ def run_coloc_suite():
             cat = ("strong (H4>0.8)" if h4 > 0.8 else
                    "suggestive (H4>0.5)" if h4 > 0.5 else
                    "moderate (H4>0.3)" if h4 > 0.3 else
-                   "conditional (Zuber)" if conditional else
+                   "conditional (H4/(H3+H4)>0.8)" if conditional else
                    "distinct (H3>0.5)" if h3 > 0.5 else "inconclusive")
             lead_row = grp.iloc[0]
             all_rows.append({
@@ -163,8 +174,51 @@ def run_coloc_suite():
 # =============================================================================
 # 2. EXACT MVMR ON FINNGEN R13 WITH SANDERSON-WINDMEIJER CONDITIONAL F
 # =============================================================================
+def load_exposure_corr(tags):
+    """Correlation between SNP-exposure estimation errors (same UKB sample),
+    taken as the LDSC cross-trait intercept from 02_run_mrlap_ldsc_mvmr.py."""
+    path = os.path.join(OUT_DIR, "mr_validation_ldsc.tsv")
+    R = np.eye(len(tags))
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path} missing: run 02_run_mrlap_ldsc_mvmr.py first")
+    ld = pd.read_csv(path, sep="\t")
+    ee = ld[ld["pair_type"] == "exposure_exposure"]
+    for a, ta in enumerate(tags):
+        for b, tb in enumerate(tags):
+            if a == b:
+                continue
+            hit = ee[((ee["tag1"] == ta) & (ee["tag2"] == tb)) | ((ee["tag1"] == tb) & (ee["tag2"] == ta))]
+            if len(hit) == 0:
+                raise ValueError(f"No exposure-exposure LDSC intercept for {ta}/{tb}")
+            R[a, b] = float(hit["gcov_int"].iloc[0])
+    return R
+
+
+def sw_conditional_F(X, S, R, k, n_iter=50):
+    """Sanderson-Windmeijer conditional F for exposure k, allowing for
+    covariance R between exposure estimation errors."""
+    K, L = X.shape
+    other = [m for m in range(L) if m != k]
+    Xo, xk = X[:, other], X[:, k]
+    w = 1.0 / (S[:, k] ** 2)
+    delta = np.linalg.solve((Xo.T * w) @ Xo, (Xo.T * w) @ xk)
+    for _ in range(n_iter):
+        c = np.zeros(L); c[k] = 1.0; c[other] = -delta
+        Sc = S * c[None, :]
+        v = np.maximum(np.sum((Sc @ R) * Sc, axis=1), 1e-12)
+        d_new = np.linalg.solve((Xo.T / v) @ Xo, (Xo.T / v) @ xk)
+        if np.max(np.abs(d_new - delta)) < 1e-10:
+            delta = d_new
+            break
+        delta = d_new
+    c = np.zeros(L); c[k] = 1.0; c[other] = -delta
+    Sc = S * c[None, :]
+    v = np.maximum(np.sum((Sc @ R) * Sc, axis=1), 1e-12)
+    return float(np.sum((xk - Xo @ delta) ** 2 / v) / (K - L + 1))
+
+
 def run_mvmr_r13():
-    print("\n[2/4] Running MVMR on FinnGen R13 F5_INSOMNIA (with exact F_SW) ...")
+    print("\n[2/4] Running MVMR-IVW on FinnGen R13 F5_INSOMNIA (covariance-aware F_SW, Q_A) ...")
     models = {
         "BioT_SHBG":       ["BioT", "SHBG"],
         "BioT_BMI":        ["BioT", "BMI"],
@@ -189,32 +243,25 @@ def run_mvmr_r13():
         y = d["beta_FG_R13"].to_numpy(dtype=float)
         sy = d["se_FG_R13"].to_numpy(dtype=float)
         w = 1.0 / (sy ** 2)
+        R = load_exposure_corr(exps)
 
+        # MVMR-IVW (multiplicative random effects)
         XtWX = (X.T * w) @ X
         XtWy = (X.T * w) @ y
         beta_hat = np.linalg.solve(XtWX, XtWy)
         resid = y - X @ beta_hat
-        Q_A = float(np.sum(w * (resid ** 2)))
+        Q_ivw = float(np.sum(w * (resid ** 2)))
         df_Q = K - L
-        Q_p = float(stats.chi2.sf(Q_A, df_Q))
-        phi = max(1.0, Q_A / df_Q)
-        cov = np.linalg.inv(XtWX) * phi
-        se_hat = np.sqrt(np.diag(cov))
+        phi = max(1.0, Q_ivw / df_Q)
+        se_hat = np.sqrt(np.diag(np.linalg.inv(XtWX) * phi))
 
-        # Sanderson-Windmeijer conditional F per exposure
-        f_sw = {}
-        for j, ej in enumerate(exps):
-            other = [k for k in range(L) if k != j]
-            X_o = X[:, other]
-            xj = X[:, j]
-            sj = S[:, j]
-            wj = 1.0 / (sj ** 2)
-            # First-stage IVW residualisation
-            delta = np.linalg.solve((X_o.T * wj) @ X_o, (X_o.T * wj) @ xj)
-            r_j = xj - X_o @ delta
-            v_j = sj ** 2 + np.sum((S[:, other] ** 2) * (delta ** 2), axis=1)
-            Q_xj = float(np.sum((r_j ** 2) / v_j))
-            f_sw[ej] = Q_xj / (K - L + 1)
+        # Sanderson-Windmeijer Q_A (outcome + exposure uncertainty, with covariance)
+        Sb = S * beta_hat[None, :]
+        var_A = sy ** 2 + np.sum((Sb @ R) * Sb, axis=1)
+        Q_A = float(np.sum(resid ** 2 / var_A))
+        Q_A_p = float(stats.chi2.sf(Q_A, df_Q))
+
+        f_sw = {ej: sw_conditional_F(X, S, R, j) for j, ej in enumerate(exps)}
 
         for j, ej in enumerate(exps):
             z = beta_hat[j] / se_hat[j]
@@ -225,7 +272,10 @@ def run_mvmr_r13():
                 "OR": math.exp(beta_hat[j]),
                 "OR_lo": math.exp(beta_hat[j] - 1.96 * se_hat[j]),
                 "OR_hi": math.exp(beta_hat[j] + 1.96 * se_hat[j]),
-                "pval": p, "F_SW": f_sw[ej], "Q_A": Q_A, "Q_pval": Q_p,
+                "pval": p, "F_SW": f_sw[ej],
+                "Q_ivw": Q_ivw, "Q_ivw_pval": float(stats.chi2.sf(Q_ivw, df_Q)),
+                "Q_A": Q_A, "Q_pval": Q_A_p,
+                "rho_exposures": ";".join(f"{R[a, b]:.3f}" for a in range(L) for b in range(a + 1, L)),
             })
 
     mdf = pd.DataFrame(rows)
@@ -369,7 +419,7 @@ def load_hm3_panel():
 def run_ldsc_and_meta():
     print("\n[3/4] Running fast LDSC (r_g & gcov_int) against FinnGen R13 using cached HM3 Z-scores ...")
     panel, M_ref = load_hm3_panel()
-    npz = np.load(os.path.join(os.environ.get("MR_CACHE_DIR", "./cache/mr_validation"), "hm3_zscores_all9.npz"), allow_pickle=True)
+    npz = np.load(os.path.join(MR_CACHE_DIR, "hm3_zscores_all9.npz"), allow_pickle=True)
     hm3_snps = panel["SNP"].values
     hm3_a1 = panel["A1"].values
     hm3_a2 = panel["A2"].values
@@ -390,11 +440,9 @@ def run_ldsc_and_meta():
     for nm, tag in [
         ("Bioavailable T (F)", "BioT"),
         ("Total T (F)", "TotalT"),
-        ("SHBG (F)", "SHBG"),
         ("BMI (F)", "BMI"),
         ("UKB Insomnia (Female)", "UKB_Female"),
-        ("FinnGen R12 Insomnia", "FG_Insomnia"),
-        ("FinnGen R12 Sleep Dis.", "FG_Sleep"),
+        ("FinnGen R13 Sleep Dis.", "FG_Sleep"),
     ]:
         z_e = npz[f"Z_{tag}"].astype(np.float64)
         n_e = npz[f"N_{tag}"].astype(np.float64)
@@ -408,26 +456,29 @@ def run_ldsc_and_meta():
 
     # [4/4] Independent-cohort liability-scale meta-analysis: UKB Female (MRlap-corrected) + FinnGen R13
     print("\n[4/4] Independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13) ...")
-    # Convert log-OR (FinnGen R13) to standardized liability SD: beta_liab = beta_logOR * sqrt(3)/pi ~ beta_logOR / 1.8138
-    # Convert UKB Female 3-level ordinal (0/1/2, SD_y = 0.722, using our exact MRlap-corrected beta_SD from mr_validation_mrlap.tsv)
+    # FinnGen: log-OR -> liability SD via the threshold model, b_liab = b_logOR * K(1-K)/phi(t),
+    #          K = FinnGen R13 case fraction (finngen_meta.tsv), t = Phi^-1(1-K).
+    # UKB Female (ordinal 1200, analysed linearly): MRlap-corrected raw estimate divided by
+    #          the outcome SD per exposure SD, estimated from SNP SEs and sample sizes.
     r13_fwd = pd.read_csv(os.path.join(OUT_DIR, "mr_r13_forward.tsv"), sep="\t")
     mrlap = pd.read_csv(os.path.join(OUT_DIR, "mr_validation_mrlap.tsv"), sep="\t")
+    K_fg = float(meta_fg.loc["FinnGen R13 Insomnia", "case_frac"])
+    logor_to_liab = K_fg * (1.0 - K_fg) / stats.norm.pdf(stats.norm.isf(K_fg))
     meta_rows = []
-    # Logistic latent SD = pi / sqrt(3) = 1.8138 (equivalently probit ~ 1.6-1.81; use exact Lee/probit conversion via K=phi_fg13)
-    # Standard probit-to-logistic factor = pi/sqrt(3) = 1.813799; also check Lee 2012 K*(1-K)/z_K^2 scale
-    # Wait: logistic regression beta is on log-odds scale where latent logistic variance = pi^2/3, so 1 SD of latent liability = beta / (pi/sqrt(3))
-    scale_logit = math.pi / math.sqrt(3.0)
-    for exp_nm, tag in [("Bioavailable T (F)", "BioT"), ("Total T (F)", "TotalT"), ("SHBG (F)", "SHBG")]:
+    for exp_nm, tag in [("Bioavailable T (F)", "BioT"), ("Total T (F)", "TotalT")]:
         fg_r = r13_fwd[(r13_fwd["exposure"] == exp_nm) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
                        (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]
-        ukb_r = mrlap[(mrlap["exposure"] == exp_nm) & (mrlap["outcome"] == "UKB Insomnia (Female)")]
-        if len(fg_r) == 0 or len(ukb_r) == 0:
+        ukb_r = mrlap[(mrlap["exp_tag"] == tag) & (mrlap["out_tag"] == "UKB_Female")]
+        uh = pd.read_csv(os.path.join(MR_CACHE_DIR, f"univ_harm_{tag}.tsv"), sep="\t").dropna(
+            subset=[f"se_{tag}", "se_UKB_Female"])
+        if len(fg_r) == 0 or len(ukb_r) == 0 or len(uh) == 0:
             continue
-        b_fg = float(fg_r["b"].iloc[0]) / scale_logit
-        se_fg = float(fg_r["se"].iloc[0]) / scale_logit
-        # MRlap-corrected standardized UKB Female effect (alpha_mrlap_std, se_mrlap_std)
-        b_ukb = float(ukb_r["alpha_mrlap_std"].iloc[0])
-        se_ukb = float(ukb_r["se_mrlap_std"].iloc[0])
+        n_x = float(ukb_r["n_x"].iloc[0]); n_y = float(ukb_r["n_y"].iloc[0])
+        sd_ukb = float(np.median((uh["se_UKB_Female"] * np.sqrt(n_y)) / (uh[f"se_{tag}"] * np.sqrt(n_x))))
+        b_fg = float(fg_r["b"].iloc[0]) * logor_to_liab
+        se_fg = float(fg_r["se"].iloc[0]) * logor_to_liab
+        b_ukb = float(ukb_r["alpha_mrlap_raw"].iloc[0]) / sd_ukb
+        se_ukb = float(ukb_r["se_mrlap_raw"].iloc[0]) / sd_ukb
 
         w_fg, w_ukb = 1.0 / (se_fg ** 2), 1.0 / (se_ukb ** 2)
         b_meta = (w_fg * b_fg + w_ukb * b_ukb) / (w_fg + w_ukb)
@@ -436,8 +487,9 @@ def run_ldsc_and_meta():
         Q_het = w_fg * (b_fg - b_meta) ** 2 + w_ukb * (b_ukb - b_meta) ** 2
         Q_p = float(stats.chi2.sf(Q_het, 1))
         meta_rows.append({
-            "exposure": exp_nm,
-            "b_ukb_liab": b_ukb, "se_ukb_liab": se_ukb, "p_ukb": float(2.0 * stats.norm.sf(abs(b_ukb / se_ukb))),
+            "exposure": exp_nm, "K_fg": K_fg, "logor_to_liab": logor_to_liab, "sd_ukb_per_sd_exp": sd_ukb,
+            "nsnp_fg13": int(fg_r["nsnp"].iloc[0]), "nsnp_ukb": int(ukb_r["nsnp"].iloc[0]),
+            "b_ukb_liab": b_ukb, "se_ukb_liab": se_ukb, "p_ukb": float(ukb_r["p_mrlap"].iloc[0]),
             "b_fg13_liab": b_fg, "se_fg13_liab": se_fg, "p_fg13": float(fg_r["pval"].iloc[0]),
             "b_meta_liab": b_meta, "se_meta_liab": se_meta,
             "lo_meta": b_meta - 1.96 * se_meta, "hi_meta": b_meta + 1.96 * se_meta,

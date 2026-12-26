@@ -29,7 +29,8 @@ sleepMenopause/
     ├── 02_cohort_preprocessing_and_regression.Rmd
     ├── 03_hormone_cell_atlas_overview.R
     ├── mr/                                   # Mendelian randomisation (Figure 5 & Suppl. Fig. 6)
-    │   ├── 01_run_mr_ukb_and_r12_validation.R
+    │   ├── run_mr_pipeline.sh                # runs 01–04 + MR figures from scratch
+    │   ├── 01_run_mr_ukb_and_finngen_validation.R
     │   ├── 02_run_mrlap_ldsc_mvmr.py
     │   ├── 03_run_mr_finngen_r13.R
     │   └── 04_run_r13_coloc_mvmr_ldsc.py
@@ -80,10 +81,11 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 ### Mendelian randomisation (`scripts/mr/`)
 | Script | Language | What it does | Manuscript |
 |--------|----------|--------------|------------|
-| `scripts/mr/01_run_mr_ukb_and_r12_validation.R` | R | Two-sample MR across female Bioavailable T, Total T, SHBG and BMI (Ruth et al. 2020; Neale UKB) vs sex-matched UKB Female/Male insomnia and FinnGen R12 using 1000G EUR (`r² < 0.001`, `10 Mb`, both-sides `r² ≥ 0.8` proxies), Burgess LD-correlated IVW (`r² < 0.3`), locus exclusions and reverse MR. | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/run_mr_pipeline.sh` | Bash | Clears caches and runs 01–04 plus Figure 5 and Suppl. Fig. 6 in order; logs and package versions are written to `remade_figures/logs/`. | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/01_run_mr_ukb_and_finngen_validation.R` | R | Two-sample MR across female Bioavailable T, Total T and BMI (Ruth et al. 2020; Neale UKB; SHBG enters only as an MVMR exposure and pleiotropy filter) vs sex-matched UKB Female/Male insomnia and FinnGen R13 insomnia / sleep disorders using 1000G EUR (`r² < 0.001`, `10 Mb`, both-sides `r² ≥ 0.8` proxies), Burgess LD-correlated IVW (`r² < 0.3`), locus exclusions and reverse MR. | Figure 5, Suppl. Fig. 6 |
 | `scripts/mr/02_run_mrlap_ldsc_mvmr.py` | Python | Exact bivariate LDSC (`gcov_int` empirical overlap and `r_g`), `MRlap` overlap/Winner's-curse correction on UKB Female insomnia, and Sanderson–Windmeijer multivariable MR (`F_SW`). | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/03_run_mr_finngen_r13.R` | R | Two-sample FinnGen R13 `F5_INSOMNIA` MR (1000G EUR, `r² < 0.001`, both-sides `r² ≥ 0.8` proxies), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI pleiotropy exclusions, reverse MR and ±250 kb locus slicing for colocalisation. | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/04_run_r13_coloc_mvmr_ldsc.py` | Python | Exact `coloc.abf` across every instrument locus, FinnGen R13 female MVMR (`F_SW`), LDSC genetic correlation diagnostics, and independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13). | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/03_run_mr_finngen_r13.R` | R | Two-sample FinnGen R13 `F5_INSOMNIA` MR (1000G EUR, `r² < 0.001`, both-sides `r² ≥ 0.8` proxies), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI pleiotropy exclusions, reverse MR (fixed seed before every MR-PRESSO / weighted-median call) and ±250 kb locus slicing for colocalisation. | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/04_run_r13_coloc_mvmr_ldsc.py` | Python | Exact `coloc.abf` across every instrument locus, FinnGen R13 female MVMR-IVW (covariance-aware `F_SW` and `Q_A`), LDSC genetic correlation diagnostics, and independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13). | Figure 5, Suppl. Fig. 6 |
 
 ### Single-cell transcriptomics (`scripts/single_cell/`)
 | Script | Language | What it does | Manuscript |
@@ -125,8 +127,9 @@ All analysis and figure scripts read paths from environment variables with porta
 
 ```bash
 export SLEEP_MENOPAUSE_DIR="."                    # root containing input data & results
-export MR_RAW_DIR="./data/mr_raw"                 # external GWAS summary stats & HapMap3 LD scores
-export MR_CACHE_DIR="./cache/mr_validation"       # UKB / R12 MR intermediate cache
+export MR_RAW_DIR="./data/mr_raw"                 # external GWAS summary stats & HapMap3 LD scores (eur_w_ld_chr/)
+export MR_DATA_DIR="./mr_reproduction/data"       # gwascat/GCST9001210{2,12}_buildGRCh37.tsv.gz, neale/1200 both_sexes
+export MR_CACHE_DIR="./cache/mr_validation"       # UKB / FinnGen validation MR intermediate cache
 export MR_R13_CACHE_DIR="./cache/mr_r13"          # FinnGen R13 MR & coloc cache
 export ADRENAL_RAW_DIR="./data/adrenal_raw"       # raw female adrenal snRNA/scRNA files
 export PLINK_BIN="$(which plink)"                 # PLINK 1.9 binary
@@ -140,7 +143,7 @@ Raw and participant-level data are **not** distributed with this repository for
 privacy and ethical reasons. Survey data were collected under the study's
 ethical approval. Public external resources used across the pipeline include:
 
-- **GWAS summary statistics:** Ruth et al. (2020) sex-stratified testosterone and SHBG (GWAS Catalog `GCST90012102`, `GCST90012112`, `GCST90012107`); Neale Lab UK Biobank round 2 female insomnia (`1200`) and BMI (`21001`); FinnGen R13 `F5_INSOMNIA`; MRC IEU 1000 Genomes Phase 3 EUR reference panel; 1000G EUR HapMap3 LD scores.
+- **GWAS summary statistics:** Ruth et al. (2020) sex-stratified testosterone and SHBG (GWAS Catalog `GCST90012102`, `GCST90012112`, `GCST90012107`); Neale Lab UK Biobank round 2 insomnia (`1200`, female / male / both sexes) and female BMI (`21001_irnt`); FinnGen R13 `F5_INSOMNIA` and `SLEEP`; Ruth et al. male and sex-combined testosterone (`GCST90012103`, `GCST90012104`, `GCST90012113`, `GCST90012114`); MRC IEU 1000 Genomes Phase 3 EUR reference panel; 1000G EUR HapMap3 LD scores.
 - **Single-cell atlases:** Hormone Cell Atlas (Fei et al., 2026); ENCODE4 human adrenal snRNA-seq; Le Floch et al.; Kastriti et al. (2026); Iwahashi et al. (2024); HYPOMAP (Tadross et al., 2025).
 
 ## Requirements
