@@ -290,7 +290,7 @@ def main():
     # ==========================================================================
     # PANEL C: Locus, Pleiotropy & Clumping Dissection (Bioavailable T (F))
     # ==========================================================================
-    gs_c = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[1, 0], wspace=0.95)
+    gs_c = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[1, 0], wspace=1.25)
     ax_c1 = fig.add_subplot(gs_c[0, 0])
     ax_c2 = fig.add_subplot(gs_c[0, 1])
 
