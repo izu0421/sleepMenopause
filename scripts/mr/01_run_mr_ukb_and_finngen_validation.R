@@ -7,7 +7,7 @@
 #     2) Sex mismatch (sex-matched UKB Female 1200 vs Male 1200 negative control)
 #     3) Instrument clumping at a single threshold (CLUMP_R2 = 0.01, 10 Mb) for
 #        every analysis (forward, MVMR union sets, reverse MR)
-#     4) BMI pleiotropy (BMI-SNP exclusion + MVMR) and bidirectional reverse MR
+#     4) BMI pleiotropy (MVMR) and bidirectional reverse MR
 #   SHBG is used only as a second exposure in MVMR; it is not analysed as a
 #   univariable exposure and SHBG-locus exclusion subsets are not run.
 #
@@ -503,9 +503,8 @@ run_pair <- function(inst_dt, exp_name, out_dt, out_name, out_meta_item,
 }
 
 # ---- Step 4: Run Full Two-Sample MR Matrix -----------------------------------
-message("[4/6] Running two-sample MR across all exposures x outcomes x locus filters ...")
+message("[4/6] Running two-sample MR across all exposures x outcomes ...")
 all_mr_rows <- list()
-bmi_ext  <- ext$exp_ext[["BMI (F)"]]
 
 for (key_cl in names(clumped_data$clumped_list)) {
   parts    <- strsplit(key_cl, "|", fixed = TRUE)[[1]]
@@ -514,13 +513,8 @@ for (key_cl in names(clumped_data$clumped_list)) {
   inst     <- clumped_data$clumped_list[[key_cl]]
   message(sprintf("  -> Exposure: %s | r2 < %g (%d SNPs)", exp_name, clump_r2, nrow(inst)))
 
-  # Instrument subsets: all SNPs, and BMI-pleiotropy filtered (drop SNPs
-  # genome-wide significant for female BMI)
+  # All clumped SNPs (BMI pleiotropy is handled by MVMR, not SNP exclusion)
   subsets <- list("All" = inst)
-  if (exp_name %in% c("Bioavailable T (F)", "Total T (F)")) {
-    inst_no_bmi <- inst[!SNP %in% bmi_ext[pval < 5e-8]$SNP]
-    if (nrow(inst_no_bmi) >= 3) subsets[["Excl. BMI SNPs"]] <- inst_no_bmi
-  }
 
   for (onm in names(ext$out_ext)) {
     for (sub_nm in names(subsets)) {
@@ -678,14 +672,6 @@ headline <- mr_df %>%
   select(exposure, outcome, method, nsnp, b, se, pval, mean_F, egger_int_p) %>%
   arrange(exposure, outcome, method)
 print(as.data.frame(headline), digits = 4, row.names = FALSE)
-
-cat("\n==================== BMI PLEIOTROPY SENSITIVITY (IVW) ====================\n")
-sens <- mr_df %>%
-  filter(method == "IVW", exposure %in% c("Bioavailable T (F)", "Total T (F)"),
-         outcome %in% c("FinnGen R13 Insomnia", "FinnGen R13 Sleep Dis.", "UKB Insomnia (Female)", "UKB Insomnia (Male)")) %>%
-  select(exposure, outcome, subset, nsnp, b, se, pval) %>%
-  arrange(exposure, outcome, subset)
-print(as.data.frame(sens), digits = 4, row.names = FALSE)
 
 cat("\n==================== REVERSE MR (Insomnia -> Hormones/BMI, IVW) ====================\n")
 if (nrow(rev_df) > 0) {

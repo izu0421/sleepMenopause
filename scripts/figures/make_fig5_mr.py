@@ -115,21 +115,21 @@ def build_exposure_rows(exp_name, tag):
     b_meta, se_meta, p_meta = m["b_meta_liab"], m["se_meta_liab"], m["p_meta"]
 
     rows = [
-        dict(label="FinnGen R13 (IVW)", nsnp=int(r_fg_all["nsnp"]),
+        dict(label="FinnGen R13, IVW", nsnp=int(r_fg_all["nsnp"]),
              b=b_fg, lo=b_fg - 1.96 * se_fg, hi=b_fg + 1.96 * se_fg, pval=r_fg_all["pval"],
              shape="s", is_meta=False),
     ]
     if tag == "BioT":
         r_mv = r13_mv[(r13_mv["model"] == "BioT_SHBG") & (r13_mv["exposure"] == "BioT")].iloc[0]
         b_mv = r_mv["b"] * LOGOR_TO_LIAB; se_mv = r_mv["se"] * LOGOR_TO_LIAB
-        rows.append(dict(label="FinnGen MVMR (adj. SHBG)", nsnp=int(r_mv["K"]),
+        rows.append(dict(label="FinnGen R13, MVMR adj. SHBG", nsnp=int(r_mv["K"]),
                          b=b_mv, lo=b_mv - 1.96 * se_mv, hi=b_mv + 1.96 * se_mv, pval=r_mv["pval"],
                          shape="s", is_meta=False))
     rows.extend([
-        dict(label="UKB Female (MRlap)", nsnp=int(m["nsnp_ukb"]),
+        dict(label="UK Biobank female, MRlap", nsnp=int(m["nsnp_ukb"]),
              b=b_uk, lo=b_uk - 1.96 * se_uk, hi=b_uk + 1.96 * se_uk, pval=m["p_ukb"],
              shape="o", is_meta=False),
-        dict(label="Combined meta-analysis", nsnp=None,
+        dict(label="Meta-analysis", nsnp=None,
              b=b_meta, lo=b_meta - 1.96 * se_meta, hi=b_meta + 1.96 * se_meta, pval=p_meta,
              shape="D", is_meta=True),
     ])
@@ -192,7 +192,7 @@ axS.add_patch(FancyBboxPatch(
 ))
 axS.text(exp_x + exp_w / 2, exp_y + exp_h - 0.038, "UK Biobank female GWAS",
          ha="center", va="center", fontsize=5.85, fontweight="bold", color="white", zorder=4)
-axS.text(exp_x + exp_w / 2, exp_y + 0.118, "Bioavail. T (N = 188,507)",
+axS.text(exp_x + exp_w / 2, exp_y + 0.118, "Bioavailable T (N = 188,507)",
          ha="center", va="center", fontsize=5.35, color="#FFF1F2", zorder=4)
 axS.text(exp_x + exp_w / 2, exp_y + 0.058, "Total T (N = 230,454)",
          ha="center", va="center", fontsize=5.35, color="#FFF1F2", zorder=4)
@@ -217,9 +217,9 @@ axS.text(out_x + out_w / 2, out_y + out_h - 0.038, "Insomnia GWAS",
          ha="center", va="center", fontsize=6.0, fontweight="bold", color="white", zorder=4)
 axS.text(out_x + out_w / 2, out_y + 0.150, "FinnGen R13 (N = 483,667)",
          ha="center", va="center", fontsize=5.35, fontweight="bold", color="#EFF6FF", zorder=4)
-axS.text(out_x + out_w / 2, out_y + 0.100, "50,165 cases / 433,501 ctrl",
+axS.text(out_x + out_w / 2, out_y + 0.100, "50,165 cases / 433,501 controls",
          ha="center", va="center", fontsize=5.0, color="#DBEAFE", zorder=4)
-axS.text(out_x + out_w / 2, out_y + 0.042, "UKB Female (N = 193,987)",
+axS.text(out_x + out_w / 2, out_y + 0.042, "UK Biobank female (N = 193,987)",
          ha="center", va="center", fontsize=5.35, fontweight="bold", color="#EFF6FF", zorder=4)
 
 # Right-side vertical Confounders box + delicate orthogonal arrows to Exposure & Outcome
@@ -282,7 +282,7 @@ for y0, y1 in band_spans:
     axB.add_patch(rect)
 
 hdr_y = -0.95
-axB.text(LEFT_HDR, hdr_y, "Exposure / Outcome", transform=trB, ha="left", va="center",
+axB.text(LEFT_HDR, hdr_y, "Exposure / outcome", transform=trB, ha="left", va="center",
          fontweight="bold", fontsize=5.9, color=NAVY)
 axB.text(COL_SNPS, hdr_y, "SNPs", transform=trB, ha="right", va="center",
          fontweight="bold", fontsize=5.9, color=NAVY)
@@ -322,7 +322,8 @@ _ext = max([abs(r["lo"]) for k, _, _, r, _ in row_specs if k == "data"] +
            [abs(r["hi"]) for k, _, _, r, _ in row_specs if k == "data"] + [0.10])
 _lim = float(np.ceil(_ext / 0.05) * 0.05) + 0.015
 axB.set_xlim(-_lim, _lim)
-_ticks = np.arange(-np.floor(_lim / 0.05) * 0.05, np.floor(_lim / 0.05) * 0.05 + 1e-9, 0.05)
+_step = 0.05 if _lim <= 0.1 else 0.1
+_ticks = np.arange(-np.floor(_lim / _step) * _step, np.floor(_lim / _step) * _step + 1e-9, _step)
 axB.set_xticks(_ticks)
 axB.set_xticklabels([fmt_num(t, 2) if abs(t) > 1e-9 else "0.00" for t in _ticks], fontsize=5.3)
 axB.set_ylim(y - 0.15, hdr_y - 0.55)
@@ -332,12 +333,14 @@ axB.set_xlabel("Liability SD per SD exposure\n\u2190 Lower insomnia (protective)
                fontsize=5.8, labelpad=3)
 
 legB_handles = [
-    Line2D([], [], marker="s", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
-           markeredgewidth=0.6, markersize=4.1, label="FinnGen R13 (protective, $P$ < 0.05)"),
+    Line2D([], [], marker="s", color="none", markerfacecolor="white", markeredgecolor=NAVY,
+           markeredgewidth=0.6, markersize=4.1, label="FinnGen R13"),
     Line2D([], [], marker="o", color="none", markerfacecolor="white", markeredgecolor=NAVY,
-           markeredgewidth=0.6, markersize=4.1, label="UKB Female (MRlap)"),
-    Line2D([], [], marker="D", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
+           markeredgewidth=0.6, markersize=4.1, label="UK Biobank female"),
+    Line2D([], [], marker="D", color="none", markerfacecolor="white", markeredgecolor=NAVY,
            markeredgewidth=0.6, markersize=4.1, label="Meta-analysis"),
+    Line2D([], [], marker="s", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
+           markeredgewidth=0.6, markersize=4.1, label="Filled: $P$ < 0.05"),
 ]
 fig.legend(handles=legB_handles, loc="lower left", bbox_to_anchor=(0.240, 0.012),
            frameon=False, fontsize=5.3, ncol=4, handletextpad=0.22, columnspacing=0.82)
@@ -375,14 +378,12 @@ _yt = np.arange(-np.floor(_ylim / 0.03) * 0.03, np.floor(_ylim / 0.03) * 0.03 + 
 axC.set_yticks(_yt)
 axC.set_yticklabels([fmt_num(t, 2) if abs(t) > 1e-9 else "0.00" for t in _yt])
 axC.set_xlabel("SNP effect on bioavailable T (SD)", fontsize=5.9, labelpad=3)
-axC.set_ylabel("SNP effect on FinnGen R13\ninsomnia (log-odds)", fontsize=5.9, labelpad=2.5)
-_loo = r13_loo[r13_loo["exposure"] == "Bioavailable T (F)"]
-_n_loo_sig = int((_loo["p"] < 0.05).sum())
-axC.set_title(f"Bioavailable T \u2192 FinnGen R13\n({len(sub_fg)} SNPs, LOO {_n_loo_sig}/{len(_loo)} P < 0.05)",
+axC.set_ylabel("SNP effect on insomnia (log-odds)", fontsize=5.9, labelpad=2.5)
+axC.set_title(f"Bioavailable T \u2192 FinnGen R13\ninsomnia ({len(sub_fg)} SNPs)",
               fontsize=6.1, fontweight="bold", color=NAVY, loc="left", pad=5, linespacing=1.18)
 
 legC = [
-    Line2D([], [], color=RED,  ls="-",  lw=1.30, label="IVW (all SNPs)"),
+    Line2D([], [], color=RED,  ls="-",  lw=1.30, label="IVW"),
     Line2D([], [], color=TEAL, ls="-.", lw=1.10, label="Weighted median"),
 ]
 axC.legend(handles=legC, loc="upper right", frameon=True, facecolor="white",

@@ -14,7 +14,6 @@
 #     - Leave-one-out IVW + MR-PRESSO (10,000 draws for headline exposures;
 #       fixed seed set immediately before every MR-PRESSO / weighted-median
 #       call so results do not depend on run order or cache state)
-#     - BMI-GWS SNP exclusion (BMI pleiotropy sensitivity)
 #     - SHBG is used only as a second exposure in MVMR; it is not analysed as
 #       a univariable exposure and SHBG-locus exclusion subsets are not run
 #     - Reverse MR (FinnGen R13 F5_INSOMNIA -> testosterone & BMI)
@@ -533,8 +532,6 @@ run_pair <- function(inst_dt, exp_name, out_dt, out_name, out_meta_item,
 message("[4/7] Running forward MR on FinnGen R13 ...")
 fwd_rows <- list()
 loo_rows <- list()
-bmi_ext  <- ext$exp_ext[["BMI (F)"]]
-bmi_sig_snps  <- bmi_ext[pval < 5e-8]$SNP
 
 for (key_cl in names(clumped_data$clumped_list)) {
   parts    <- strsplit(key_cl, "|", fixed = TRUE)[[1]]
@@ -543,13 +540,8 @@ for (key_cl in names(clumped_data$clumped_list)) {
   inst     <- clumped_data$clumped_list[[key_cl]]
   bld      <- inst$build[1]
 
-  # Instrument subsets: all SNPs, and BMI-pleiotropy filtered (drop SNPs
-  # genome-wide significant for female BMI)
+  # All clumped SNPs (BMI pleiotropy is handled by MVMR, not SNP exclusion)
   subsets <- list("All" = inst)
-  if (exp_name %in% c("Bioavailable T (F)", "Total T (F)")) {
-    inst_no_bmi <- inst[!SNP %in% bmi_sig_snps]
-    if (nrow(inst_no_bmi) >= 3) subsets[["Excl. BMI GWS SNPs"]] <- inst_no_bmi
-  }
 
   for (onm in names(ext$out_ext)) {
     for (sub_nm in names(subsets)) {
@@ -677,13 +669,6 @@ message("\n[7/7] ==================== FINNGEN R13 HEADLINE SUMMARY (EUR, r2 < 0.
 print(as.data.frame(
   fwd_df %>% filter(outcome == "FinnGen R13 Insomnia", subset == "All") %>%
     select(exposure, method, nsnp, n_proxies, OR, OR_lo, OR_hi, pval, mean_F, egger_int_p, presso_n_outliers, presso_global_p)
-), digits = 4, row.names = FALSE)
-
-message("\n==================== BMI SENSITIVITY (FEMALE T -> FINNGEN R13, IVW & WM) ====================")
-print(as.data.frame(
-  fwd_df %>% filter(outcome == "FinnGen R13 Insomnia", exposure %in% c("Bioavailable T (F)", "Total T (F)"),
-                    method %in% c("IVW", "Weighted median")) %>%
-    select(exposure, clump_r2, subset, method, nsnp, OR, OR_lo, OR_hi, pval)
 ), digits = 4, row.names = FALSE)
 
 if (nrow(loo_df) > 0) {
