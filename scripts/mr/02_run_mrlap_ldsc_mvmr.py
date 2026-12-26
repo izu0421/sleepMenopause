@@ -13,7 +13,9 @@ Never modifies original mr_reproduction/ files.
 
 2026-12 fixes: FinnGen R12 replaced by R13; MVMR Q_A now the
 Sanderson-Windmeijer statistic (includes exposure uncertainty and
-cross-exposure covariance); HapMap3 Z cache signed against input files.
+cross-exposure covariance); HapMap3 Z cache signed against input files;
+instruments clumped at r2 < 0.01 (single threshold); MRlap run on the UK
+Biobank outcomes only (FinnGen has no sample overlap with the exposures).
 """
 
 import gzip
@@ -374,7 +376,7 @@ def mrlap_correction(z_x, z_y, beta_x, se_x, beta_y, se_y, n_x, n_y,
                      h2_x, gcov_int, gcov_int_se, T=5.45131036):
     """
     Exact Mounier & Kutalik (2023, Nat Commun) analytical correction for
-    simultaneous sample overlap + Winner's curse on independent IVs (r2 < 0.001).
+    simultaneous sample overlap + Winner's curse on independent IVs (r2 < 0.01).
 
     In standardized units (beta_std = Z / sqrt(N)):
       E[alpha_obs_std] = alpha_true_std * lambda_bar + gamma * sqrt(N_x / N_y) * (1 - lambda_bar)
@@ -688,13 +690,13 @@ def main():
     ].to_string(index=False, float_format=lambda x: f"{x:.4g}"))
 
     # ------------------------------------------------------------------
-    # [3/4] Exact MRlap Overlap + Winner's Curse Correction (r2 < 0.001)
+    # [3/4] Exact MRlap Overlap + Winner's Curse Correction (r2 < 0.01, UKB outcomes)
     # ------------------------------------------------------------------
     print("\n[3/4] Running exact MRlap sample-overlap & Winner's curse correction ...", flush=True)
-    # Pull exact harmonised r2 < 0.001 SNPs from the exported MVMR union / univariable SNP tables
+    # Pull exact harmonised r2 < 0.01 SNPs from the exported MVMR union / univariable SNP tables
     # Load the univariable clumped SNPs exported by 01_run_mr_ukb_and_finngen_validation.R
     mrlap_rows = []
-    # We read the harmonised r2 < 0.001 SNP tables from CACHE_DIR/univ_harm_<tag>.tsv
+    # We read the harmonised r2 < 0.01 SNP tables from CACHE_DIR/univ_harm_<tag>.tsv
     for ek in exp_keys:
         uh_path = os.path.join(CACHE_DIR, f"univ_harm_{ek}.tsv")
         if not os.path.exists(uh_path):
@@ -702,7 +704,7 @@ def main():
             continue
         uh = pd.read_csv(uh_path, sep="\t")
         n_x = float(np.nanmedian(N[ek]))
-        for ok in out_keys:
+        for ok in [k for k in out_keys if k.startswith("UKB_")]:  # MRlap only where samples overlap
             sub = uh.dropna(subset=[f"beta_{ek}", f"se_{ek}", f"beta_{ok}", f"se_{ok}"])
             sub = sub[(sub[f"se_{ek}"] > 0) & (sub[f"se_{ok}"] > 0)]
             if len(sub) < 5:
@@ -729,7 +731,7 @@ def main():
     mrlap_df = pd.DataFrame(mrlap_rows)
     mrlap_df.to_csv(os.path.join(OUT_DIR, "mr_validation_mrlap.tsv"), sep="\t", index=False)
     if len(mrlap_df) > 0:
-        print("\n=== MRlap Overlap + Winner's Curse Corrected vs Observed IVW (r2 < 0.001) ===")
+        print("\n=== MRlap Overlap + Winner's Curse Corrected vs Observed IVW (r2 < 0.01, UKB outcomes) ===")
         cols_show = ["exp_tag", "out_tag", "nsnp", "mean_F", "gcov_int", "lambda_mrlap",
                      "alpha_raw", "p_raw", "overlap_bias_raw", "alpha_mrlap_raw", "p_mrlap", "p_diff"]
         print(mrlap_df[cols_show].to_string(index=False, float_format=lambda x: f"{x:.4g}"))

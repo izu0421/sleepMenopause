@@ -18,7 +18,7 @@ FinnGen R13 Companion Analysis Suite:
 
 2026-12 fixes: covariance-aware F_SW and Q_A; FinnGen multi-allelic rows
 matched on alleles in coloc; SHBG dropped as a univariable exposure; R12
-outcomes replaced by R13.
+outcomes replaced by R13; single clumping threshold (r2 < 0.01) upstream.
 
 Outputs -> remade_figures/data_cache/mr_r13_{coloc,mvmr,ldsc,meta}.tsv
 """
@@ -467,7 +467,7 @@ def run_ldsc_and_meta():
     meta_rows = []
     for exp_nm, tag in [("Bioavailable T (F)", "BioT"), ("Total T (F)", "TotalT")]:
         fg_r = r13_fwd[(r13_fwd["exposure"] == exp_nm) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                       (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]
+                       (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]
         ukb_r = mrlap[(mrlap["exp_tag"] == tag) & (mrlap["out_tag"] == "UKB_Female")]
         uh = pd.read_csv(os.path.join(MR_CACHE_DIR, f"univ_harm_{tag}.tsv"), sep="\t").dropna(
             subset=[f"se_{tag}", "se_UKB_Female"])

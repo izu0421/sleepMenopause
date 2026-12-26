@@ -6,7 +6,7 @@ Remade Figure 5 (Single-row 3-panel A + B + C, full A4 width):
              sample sizes for female exposures (Ruth et al. 2020) and both
              insomnia outcome cohorts (FinnGen R13 & UKB Female).
   - Panel B: Two-sample MR forest plot + aligned table on liability SD scale
-             (1000G EUR, r² < 0.001, 10 Mb, P < 5e-8, female exposures):
+             (1000G EUR, r² < 0.01, 10 Mb, P < 5e-8, female exposures):
              FinnGen R13, FinnGen R13 MVMR adjusted for SHBG (bioavailable T),
              UKB Female (MRlap-corrected), and meta-analysis.
   - Panel C: SNP-level scatter for Bioavailable T (F) -> FinnGen R13 Insomnia
@@ -108,7 +108,7 @@ LOGOR_TO_LIAB = float(meta["logor_to_liab"].iloc[0])  # threshold-model log-OR -
 
 def build_exposure_rows(exp_name, tag):
     r_fg_all = r13_fwd[(r13_fwd["exposure"] == exp_name) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                       (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")].iloc[0]
+                       (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")].iloc[0]
     m = meta.loc[exp_name]
     b_fg, se_fg = m["b_fg13_liab"], m["se_fg13_liab"]
     b_uk, se_uk = m["b_ukb_liab"], m["se_ukb_liab"]
@@ -120,13 +120,6 @@ def build_exposure_rows(exp_name, tag):
              shape="s", is_meta=False),
     ]
     if tag == "BioT":
-        r_fg_nos = r13_fwd[(r13_fwd["exposure"] == exp_name) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                           (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "Excl. chr17 SHBG +-2Mb") &
-                           (r13_fwd["method"] == "IVW")].iloc[0]
-        b_fn = r_fg_nos["b"] * LOGOR_TO_LIAB; se_fn = r_fg_nos["se"] * LOGOR_TO_LIAB
-        rows.append(dict(label="FinnGen (excl. chr17 SHBG)", nsnp=int(r_fg_nos["nsnp"]),
-                         b=b_fn, lo=b_fn - 1.96 * se_fn, hi=b_fn + 1.96 * se_fn, pval=r_fg_nos["pval"],
-                         shape="s", is_meta=False))
         r_mv = r13_mv[(r13_mv["model"] == "BioT_SHBG") & (r13_mv["exposure"] == "BioT")].iloc[0]
         b_mv = r_mv["b"] * LOGOR_TO_LIAB; se_mv = r_mv["se"] * LOGOR_TO_LIAB
         rows.append(dict(label="FinnGen MVMR (adj. SHBG)", nsnp=int(r_mv["K"]),
@@ -251,7 +244,7 @@ axS.plot([cnf_x + cnf_w / 2, cnf_x + cnf_w / 2], [cnf_y - 0.008, out_y + out_h /
 thin_arrow(cnf_x + cnf_w / 2, out_y + out_h / 2, out_x + out_w + 0.012, out_y + out_h / 2)
 
 # =============================================================================
-# PANEL B: Forest plot + aligned table (strict EUR r² < 0.001, liability SD)
+# PANEL B: Forest plot + aligned table (EUR r² < 0.01, liability SD)
 # =============================================================================
 trB = axB.get_yaxis_transform()
 # In axB axes-x coordinates (width = 0.116 of fig, left = 0.432):
@@ -355,31 +348,24 @@ fig.legend(handles=legB_handles, loc="lower left", bbox_to_anchor=(0.240, 0.012)
 sub_fg = u_bio_13.dropna(subset=["beta_BioT", "se_BioT", "beta_FG_R13", "se_FG_R13"]).copy()
 flip_fg = sub_fg["beta_BioT"] < 0
 sub_fg.loc[flip_fg, ["beta_BioT", "beta_FG_R13"]] *= -1
-is_shbg_fg = (sub_fg["chr"].astype(str) == "17") & (sub_fg["pos"] >= 5.5e6) & (sub_fg["pos"] <= 9.5e6)
 
 axC.axhline(0, color=GREY, lw=0.6, zorder=1)
-h_non = sub_fg[~is_shbg_fg]
+h_non = sub_fg
 axC.errorbar(h_non["beta_BioT"], h_non["beta_FG_R13"],
              xerr=1.96 * h_non["se_BioT"], yerr=1.96 * h_non["se_FG_R13"],
              fmt="none", ecolor="#E5E9F0", elinewidth=0.35, zorder=1)
 axC.scatter(h_non["beta_BioT"], h_non["beta_FG_R13"],
             s=7.5, color=SLATE, alpha=0.58, lw=0, zorder=2)
 
-h_sh = sub_fg[is_shbg_fg]
-axC.scatter(h_sh["beta_BioT"], h_sh["beta_FG_R13"],
-            s=20, facecolor=TEAL, edgecolor=NAVY, lw=0.58, zorder=4)
 
 b_fg_ivw  = float(r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]["b"].iloc[0])
-b_fg_nosh = float(r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "Excl. chr17 SHBG +-2Mb") & (r13_fwd["method"] == "IVW")]["b"].iloc[0])
+                          (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]["b"].iloc[0])
 b_fg_wm   = float(r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "Weighted median")]["b"].iloc[0])
+                          (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "Weighted median")]["b"].iloc[0])
 
 xmax_c = sub_fg["beta_BioT"].max() * 1.08
 xs_c = np.array([0.0, xmax_c])
 axC.plot(xs_c, b_fg_ivw * xs_c,  color=RED,  ls="-",  lw=1.35, zorder=5)
-axC.plot(xs_c, b_fg_nosh * xs_c, color=PLUM, ls="--", lw=1.20, zorder=5)
 axC.plot(xs_c, b_fg_wm * xs_c,   color=TEAL, ls="-.", lw=1.10, zorder=4)
 
 axC.set_xlim(0, xmax_c)
@@ -397,10 +383,7 @@ axC.set_title(f"Bioavailable T \u2192 FinnGen R13\n({len(sub_fg)} SNPs, LOO {_n_
 
 legC = [
     Line2D([], [], color=RED,  ls="-",  lw=1.30, label="IVW (all SNPs)"),
-    Line2D([], [], color=PLUM, ls="--", lw=1.20, label="IVW (excl. chr17 SHBG)"),
     Line2D([], [], color=TEAL, ls="-.", lw=1.10, label="Weighted median"),
-    Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
-           markersize=4.0, label="chr17 SHBG SNP"),
 ]
 axC.legend(handles=legC, loc="upper right", frameon=True, facecolor="white",
            edgecolor=LIGHT, framealpha=0.92, fontsize=5.0, handlelength=1.35, borderpad=0.25, labelspacing=0.18)

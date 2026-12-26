@@ -3,16 +3,18 @@
 Build publication-grade Nature-style 6-panel MR Validation & Sensitivity Audit Figure
 (Supplementary Figure 6 — natively sized at 8.0 x 9.5 in for 1:1 A4 portrait export):
   All panels female-focused (no male rows), upgraded to FinnGen R13 (0% UKB overlap,
-  1000G EUR, r² < 0.001, both-sides r² >= 0.8 proxies):
+  1000G EUR, r² < 0.01, both-sides r² >= 0.8 proxies):
   Panel A: Zero-overlap FinnGen R13 (IVW & Weighted median) vs Sex-matched UKB Female (IVW & MRlap)
   Panel B: Bivariate LDSC empirical sample-overlap intercept (gcov_int, moved from Fig 5D) & genetic correlation (rg)
-  Panel C: Chr17 SHBG, BMI & clumping sensitivity (Bioavailable T -> FinnGen R13 vs UKB Female)
+  Panel C: Pleiotropy-robust methods & BMI-SNP exclusion sensitivity (Bioavailable T -> FinnGen R13 vs UKB Female)
   Panel D: Multivariable MR on FinnGen R13 (adjusting for SHBG & BMI) & Bidirectional Reverse MR
   Panel E: SNP-level scatter for Bioavailable T (F) -> UKB Female Insomnia (moved from Fig 5C)
   Panel F: Leave-one-out IVW stability for Bioavailable T (F) -> FinnGen R13 Insomnia
 
 2026-12: SHBG removed as a univariable exposure / reverse-MR outcome (it remains
-an MVMR covariate); SNP counts, leave-one-out summaries and axis limits are now
+an MVMR covariate); SHBG-locus exclusions and the r² < 0.3 LD-correlated IVW
+were dropped, and every analysis uses a single clumping threshold (r² < 0.01);
+SNP counts, leave-one-out summaries and axis limits are now
 computed from the result tables instead of being typed in.
 
 Outputs:
@@ -98,6 +100,10 @@ def fit_x(ax, pad_left=0.06, pad_right=0.40, include_zero=True):
     ax.set_xlim(x0 - pad_left * span, x1 + pad_right * span)
 
 
+CLUMP_R2 = 0.01
+METH_MARKER = {"IVW": "o", "Weighted median": "^", "MR-Egger": "D", "MR-PRESSO": "s"}
+
+
 def place_p(ax, items, gap=0.03):
     """Place P-value labels after x-limits are fixed: gap is a fraction of the axis span."""
     x0, x1 = ax.get_xlim()
@@ -137,7 +143,7 @@ def main():
                               width_ratios=[1.16, 1.0], height_ratios=[0.98, 1.08, 0.88])
 
     # ==========================================================================
-    # PANEL A: Zero-overlap FinnGen R13 vs Sex-matched UKB Female (EUR r²<0.001)
+    # PANEL A: Zero-overlap FinnGen R13 vs Sex-matched UKB Female (EUR r²<0.01)
     # ==========================================================================
     gs_a = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 0], wspace=0.72)
     ax_a1 = fig.add_subplot(gs_a[0, 0])
@@ -151,10 +157,10 @@ def main():
     y_pos_a1, y_lbl_a1 = [], []
     for idx, (exp_n, tag, lbl) in enumerate(reversed(fg_specs)):
         row_ivw = r13_fwd[(r13_fwd["exposure"] == exp_n) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") &
+                          (r13_fwd["subset"] == "All") &
                           (r13_fwd["method"] == "IVW")].iloc[0]
         row_wm  = r13_fwd[(r13_fwd["exposure"] == exp_n) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") &
+                          (r13_fwd["subset"] == "All") &
                           (r13_fwd["method"] == "Weighted median")].iloc[0]
         c = COL[tag]
         ax_a1.errorbar(row_ivw["b"], idx + 0.14, xerr=1.96 * row_ivw["se"],
@@ -187,7 +193,7 @@ def main():
     y_pos_a2, y_lbl_a2 = [], []
     for idx, (exp_n, tag, out_n, otag, lbl) in enumerate(reversed(ukb_specs)):
         row_ivw = univ[(univ["exposure"] == exp_n) & (univ["outcome"] == out_n) &
-                       (univ["clump_r2"] == 0.001) & (univ["subset"] == "All") &
+                       (univ["subset"] == "All") &
                        (univ["method"] == "IVW")].iloc[0]
         row_mrl = mrl[(mrl["exp_tag"] == tag) & (mrl["out_tag"] == otag)].iloc[0]
         c = COL[tag]
@@ -214,7 +220,7 @@ def main():
     clean_ax(ax_a2)
 
     leg_a = [
-        Line2D([0], [0], marker="o", color="#2C3E50", lw=1.0, ms=3.5, label="IVW (EUR r\u00b2 < 0.001)"),
+        Line2D([0], [0], marker="o", color="#2C3E50", lw=1.0, ms=3.5, label="IVW (EUR r\u00b2 < 0.01)"),
         Line2D([0], [0], marker="^", color="#2C3E50", mfc="white", lw=0.8, ms=3.2, label="Weighted median (R13)"),
         Line2D([0], [0], marker="D", color="#2C3E50", mfc="white", lw=0.8, ms=3.0, label="MRlap overlap-corr. (UKB)"),
     ]
@@ -289,14 +295,11 @@ def main():
     ax_c2 = fig.add_subplot(gs_c[0, 1])
 
     c1_specs = [
-        ("All",                       0.001, "IVW",             "All SNPs (r\u00b2<0.001)"),
-        ("Excl. SHBG +-250kb",        0.001, "IVW",             "Excl. SHBG \u00b1250kb"),
-        ("Excl. chr17 SHBG +-2Mb",    0.001, "IVW",             "Excl. SHBG \u00b12Mb"),
-        ("Excl. BMI GWS SNPs",        0.001, "IVW",             "Excl. BMI SNPs"),
-        ("Excl. SHBG & BMI GWS SNPs", 0.001, "IVW",             "Excl. SHBG+BMI"),
-        ("Cis-SHBG only",             0.001, "IVW",             "Cis-SHBG only"),
-        ("All",                       0.001, "Weighted median", "Weighted median"),
-        ("All",                       0.010, "IVW",             "EUR r\u00b2<0.01 IVW"),
+        ("All",                CLUMP_R2, "IVW",             "IVW, all SNPs"),
+        ("All",                CLUMP_R2, "Weighted median", "Weighted median"),
+        ("All",                CLUMP_R2, "MR-Egger",        "MR-Egger"),
+        ("All",                CLUMP_R2, "MR-PRESSO",       "MR-PRESSO"),
+        ("Excl. BMI GWS SNPs", CLUMP_R2, "IVW",             "IVW, excl. BMI SNPs"),
     ]
     c1_specs = [sp for sp in c1_specs if len(pick(r13_fwd, exposure="Bioavailable T (F)", outcome="FinnGen R13 Insomnia",
                                                     clump_r2=sp[1], subset=sp[0], method=sp[2]))]
@@ -306,8 +309,8 @@ def main():
                    clump_r2=r2v, subset=sub_n, method=meth).iloc[0]
         lbl = f"{lbl} (K={int(row['nsnp'])})"
         is_sig = row["pval"] < 0.05
-        col_pt = COL["SHBG"] if sub_n == "Cis-SHBG only" else (COL["BioT"] if is_sig else "#5D6D7E")
-        mk = "s" if r2v > 0.005 else ("^" if meth == "Weighted median" else "o")
+        col_pt = COL["BioT"] if is_sig else "#5D6D7E"
+        mk = METH_MARKER.get(meth, "o")
         ax_c1.errorbar(row["b"], idx, xerr=1.96 * row["se"], fmt=mk, color=col_pt,
                        ecolor=col_pt, elinewidth=0.95, capsize=1.6, ms=3.2, zorder=4)
         p_c1.append((row["b"] + 1.96 * row["se"], idx, fmt_p_sci(row["pval"]),
@@ -323,13 +326,10 @@ def main():
     clean_ax(ax_c1)
 
     c2_specs = [
-        ("All",                   0.001, "IVW",             "All"),
-        ("Excl. chr17 SHBG",      0.001, "IVW",             "Excl. SHBG"),
-        ("Excl. SHBG & BMI SNPs", 0.001, "IVW",             "Excl. SHBG+BMI"),
-        ("All",                   0.001, "Weighted median", "Weighted median"),
-        ("All",                   0.3,   "LD-corr IVW",     "r\u00b2<0.3 LD-corr All"),
-        ("Cis-SHBG only",         0.3,   "LD-corr IVW",     "r\u00b2<0.3 Cis-SHBG"),
-        ("Excl. chr17 SHBG",      0.3,   "LD-corr IVW",     "r\u00b2<0.3 Excl. SHBG"),
+        ("All",            CLUMP_R2, "IVW",             "IVW, all SNPs"),
+        ("All",            CLUMP_R2, "Weighted median", "Weighted median"),
+        ("All",            CLUMP_R2, "MR-Egger",        "MR-Egger"),
+        ("Excl. BMI SNPs", CLUMP_R2, "IVW",             "IVW, excl. BMI SNPs"),
     ]
     c2_specs = [sp for sp in c2_specs if len(pick(univ, exposure="Bioavailable T (F)", outcome="UKB Insomnia (Female)",
                                                     clump_r2=sp[1], subset=sp[0], method=sp[2]))]
@@ -339,8 +339,8 @@ def main():
                    clump_r2=r2v, subset=sub_n, method=meth).iloc[0]
         lbl = f"{lbl} (K={int(row['nsnp'])})"
         is_sig = row["pval"] < 0.05
-        col_pt = COL["SHBG"] if sub_n == "Cis-SHBG only" else (COL["BioT"] if is_sig else "#5D6D7E")
-        mk = "s" if r2v == 0.3 else ("^" if meth == "Weighted median" else "o")
+        col_pt = COL["BioT"] if is_sig else "#5D6D7E"
+        mk = METH_MARKER.get(meth, "o")
         ax_c2.errorbar(row["b"], idx, xerr=1.96 * row["se"], fmt=mk, color=col_pt,
                        ecolor=col_pt, elinewidth=0.95, capsize=1.6, ms=3.2, zorder=4)
         p_c2.append((row["b"] + 1.96 * row["se"], idx, fmt_p_sci(row["pval"]),
@@ -434,7 +434,6 @@ def main():
     sub_uk = u_bio.dropna(subset=["beta_BioT", "se_BioT", "beta_UKB_Female", "se_UKB_Female"]).copy()
     flip_uk = sub_uk["beta_BioT"] < 0
     sub_uk.loc[flip_uk, ["beta_BioT", "beta_UKB_Female"]] *= -1
-    is_shbg_uk = (sub_uk["chr"] == 17) & (sub_uk["pos"] >= 5.5e6) & (sub_uk["pos"] <= 9.5e6)
 
     w_u = 1.0 / (sub_uk["se_UKB_Female"].values ** 2)
     b_u0 = np.sum(w_u * sub_uk["beta_BioT"].values * sub_uk["beta_UKB_Female"].values) / np.sum(w_u * sub_uk["beta_BioT"].values ** 2)
@@ -442,14 +441,12 @@ def main():
     is_out_uk = qi_u > 10.83
 
     ax_e.axhline(0, color=GREY, lw=0.6, zorder=1)
-    h_u_reg = sub_uk[~is_shbg_uk & ~is_out_uk]
+    h_u_reg = sub_uk[~is_out_uk]
     ax_e.errorbar(h_u_reg["beta_BioT"], h_u_reg["beta_UKB_Female"],
                   xerr=1.96 * h_u_reg["se_BioT"], yerr=1.96 * h_u_reg["se_UKB_Female"],
                   fmt="none", ecolor="#E5E9F0", elinewidth=0.35, zorder=1)
     ax_e.scatter(h_u_reg["beta_BioT"], h_u_reg["beta_UKB_Female"],
                  s=9, color=SLATE, alpha=0.58, lw=0, zorder=2)
-    ax_e.scatter(sub_uk[is_shbg_uk]["beta_BioT"], sub_uk[is_shbg_uk]["beta_UKB_Female"],
-                 s=24, facecolor=COL["SHBG"], edgecolor=NAVY, lw=0.6, zorder=4)
     ax_e.scatter(sub_uk[is_out_uk]["beta_BioT"], sub_uk[is_out_uk]["beta_UKB_Female"],
                  s=24, facecolor="none", edgecolor=COL["BMI"], lw=0.95, zorder=4)
 
@@ -457,7 +454,7 @@ def main():
     b_uk_ivw = float(r_uk_mrl["alpha_raw"])
     b_uk_mrl = float(r_uk_mrl["alpha_mrlap_raw"])
     b_uk_wm  = float(univ[(univ["exposure"] == "Bioavailable T (F)") & (univ["outcome"] == "UKB Insomnia (Female)") &
-                          (univ["clump_r2"] == 0.001) & (univ["subset"] == "All") & (univ["method"] == "Weighted median")]["b"].iloc[0])
+                          (univ["subset"] == "All") & (univ["method"] == "Weighted median")]["b"].iloc[0])
 
     xmax_e = sub_uk["beta_BioT"].max() * 1.08
     xs_e = np.array([0.0, xmax_e])
@@ -477,19 +474,18 @@ def main():
         Line2D([], [], color=COL["BioT"], ls="-",  lw=1.35, label="IVW (raw)"),
         Line2D([], [], color=PLUM,        ls="--", lw=1.30, label="MRlap overlap-corr."),
         Line2D([], [], color=COL["SHBG"], ls="-.", lw=1.15, label="Weighted median"),
-        Line2D([], [], marker="o", color="none", markerfacecolor=COL["SHBG"], markeredgecolor=NAVY, markersize=4.2, label="chr17 SHBG SNP"),
         Line2D([], [], marker="o", color="none", markerfacecolor="none", markeredgecolor=COL["BMI"], markeredgewidth=0.9, markersize=4.2, label="Cochran $Q_i$ > 10.83"),
     ]
     ax_e.legend(handles=leg_e, loc="upper right", frameon=True, facecolor="white",
                 edgecolor=LIGHT, framealpha=0.92, fontsize=5.0, handlelength=1.4, borderpad=0.28, labelspacing=0.18, ncol=2)
 
     # ==========================================================================
-    # PANEL F: Leave-one-out IVW Stability on FinnGen R13 (137/137 P < 0.05)
+    # PANEL F: Leave-one-out IVW stability on FinnGen R13
     # ==========================================================================
     ax_f = fig.add_subplot(outer[2, 1])
     loo_bio = r13_loo[r13_loo["exposure"] == "Bioavailable T (F)"].sort_values("b").reset_index(drop=True)
     full_r13 = r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                       (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")].iloc[0]
+                       (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")].iloc[0]
     y_l = np.arange(len(loo_bio))
     or_l = np.exp(loo_bio["b"].values)
     lo_l = np.exp(loo_bio["b"].values - 1.96 * loo_bio["se"].values)

@@ -3,7 +3,7 @@
 # Upgraded Zero-Overlap MR Validation on FinnGen R13 F5_INSOMNIA
 #   Combines our gold-standard MR technical settings:
 #     - Selection:  p < 5e-8, action = 2 harmonisation
-#     - Clumping:   r2 < 0.001, 10 Mb (plus r2 < 0.01 EUR sensitivity comparison)
+#     - Clumping:   r2 < 0.01 (CLUMP_R2), 10 Mb, for every analysis
 #     - Reference:  1000 Genomes Phase 3 EUR (n = 503, ancestry-matched)
 #     - Proxies:    EUR r2 >= 0.8 within +/-500 kb, proxy must be p < 5e-8 in
 #                   exposure and replaces missing SNP on BOTH sides
@@ -14,9 +14,9 @@
 #     - Leave-one-out IVW + MR-PRESSO (10,000 draws for headline exposures;
 #       fixed seed set immediately before every MR-PRESSO / weighted-median
 #       call so results do not depend on run order or cache state)
-#     - SHBG +/-250 kb AND +/-2 Mb + BMI-GWS + SHBG-GWS exclusions
-#     - SHBG is used only as a second exposure in MVMR and as a pleiotropy
-#       filter; it is not analysed as a univariable exposure
+#     - BMI-GWS SNP exclusion (BMI pleiotropy sensitivity)
+#     - SHBG is used only as a second exposure in MVMR; it is not analysed as
+#       a univariable exposure and SHBG-locus exclusion subsets are not run
 #     - Reverse MR (FinnGen R13 F5_INSOMNIA -> testosterone & BMI)
 #     - Exports +/-250 kb locus slices for exact coloc.abf + MVMR/LDSC tables
 #
@@ -43,7 +43,8 @@ suppressPackageStartupMessages({
 SEED <- 20261222L
 set.seed(SEED)
 options(datatable.showProgress = FALSE)
-CACHE_VERSION <- "2026-12-26.1"
+CACHE_VERSION <- "2026-12-26.2"
+CLUMP_R2 <- 0.01  # single LD-clumping threshold for all analyses (10 Mb window)
 
 BASE_DIR  <- Sys.getenv("SLEEP_MENOPAUSE_DIR", ".")
 RAW_DIR   <- Sys.getenv("MR_RAW_DIR", "./data/mr_raw")
@@ -157,14 +158,14 @@ exp_specs <- list(
   "Total T (Combined)"        = list(type = "ruth",  file = file.path(RAW_DIR, "GCST90012114_totalT_combined_GRCh37.tsv.gz"), N = 425097)
 )
 
-# SHBG is loaded (MVMR + pleiotropy filter) but not clumped/analysed as a univariable exposure
+# SHBG is loaded (MVMR only) but not clumped/analysed as a univariable exposure
 NO_UNIVARIABLE <- c("SHBG (F)")
 FG13_FILE <- file.path(RAW_DIR, "finngen_R13_F5_INSOMNIA.gz")
 input_files <- c(unlist(lapply(exp_specs, `[[`, "file")), FG13_FILE)
 stopifnot(all(file.exists(input_files)))
 
 clump_rds <- file.path(CACHE_DIR, "clumped_r13_exposures.rds")
-clump_sig <- cache_signature(input_files, list(p = 5e-8, kb = 10000, r2 = c(0.001, 0.01), no_univ = NO_UNIVARIABLE))
+clump_sig <- cache_signature(input_files, list(p = 5e-8, kb = 10000, r2 = CLUMP_R2, no_univ = NO_UNIVARIABLE))
 clumped_data <- read_cache(clump_rds, clump_sig)
 if (!is.null(clumped_data)) {
   message("  Loading cached clumped exposures ...")
@@ -181,8 +182,7 @@ if (!is.null(clumped_data)) {
     sig_list[[nm]] <- sig
     message("    ", nm, " [", sig$build[1], "]: ", nrow(sig), " genome-wide sig SNPs")
 
-    r2_grid <- if (nm %in% c("Bioavailable T (F)", "Total T (F)")) c(0.001, 0.01) else c(0.001)
-    if (nm %in% NO_UNIVARIABLE) r2_grid <- numeric(0)
+    r2_grid <- if (nm %in% NO_UNIVARIABLE) numeric(0) else CLUMP_R2
     for (r2 in r2_grid) {
       cl <- ld_clump(tibble(rsid = sig$SNP, pval = sig$pval),
                      clump_kb = 10000, clump_r2 = r2, clump_p = 5e-8,
@@ -194,7 +194,7 @@ if (!is.null(clumped_data)) {
     rm(dt); gc(FALSE)
   }
 
-  # MVMR union clumped sets at EUR r2 < 0.001 (female exposures)
+  # MVMR union clumped sets at EUR r2 < CLUMP_R2 (female exposures)
   mvmr_models <- list(
     "BioT_SHBG"       = c("Bioavailable T (F)", "SHBG (F)"),
     "BioT_BMI"        = c("Bioavailable T (F)", "BMI (F)"),
@@ -209,10 +209,10 @@ if (!is.null(clumped_data)) {
                       use.names = TRUE)
     comb <- comb[order(pval)][!duplicated(SNP)]
     cl <- ld_clump(tibble(rsid = comb$SNP, pval = comb$pval),
-                   clump_kb = 10000, clump_r2 = 0.001, clump_p = 5e-8,
+                   clump_kb = 10000, clump_r2 = CLUMP_R2, clump_p = 5e-8,
                    plink_bin = PLINK, bfile = BFILE)
     mvmr_snps[[mn]] <- comb[SNP %in% cl$rsid, .(SNP, chr, pos, effect_allele, other_allele, min_pval = pval)]
-    message("    MVMR union [", mn, "] EUR r2 < 0.001: ", nrow(mvmr_snps[[mn]]), " SNPs")
+    message("    MVMR union [", mn, "] EUR r2 < ", CLUMP_R2, ": ", nrow(mvmr_snps[[mn]]), " SNPs")
   }
 
   # Reverse MR instruments from FinnGen R13 F5_INSOMNIA (p < 5e-8 & suggestive p < 1e-6)
@@ -224,7 +224,7 @@ if (!is.null(clumped_data)) {
   fg13_sig <- fg13_sig[grepl("^rs", SNP) & nchar(ref) == 1 & nchar(alt) == 1][order(pval)][!duplicated(SNP)]
   rev_fg13_5e8 <- if (nrow(fg13_sig) > 0) {
     cl <- ld_clump(tibble(rsid = fg13_sig$SNP, pval = fg13_sig$pval),
-                   clump_kb = 10000, clump_r2 = 0.001, clump_p = 5e-8, plink_bin = PLINK, bfile = BFILE)
+                   clump_kb = 10000, clump_r2 = CLUMP_R2, clump_p = 5e-8, plink_bin = PLINK, bfile = BFILE)
     fg13_sig[SNP %in% cl$rsid]
   } else data.table()
 
@@ -233,7 +233,7 @@ if (!is.null(clumped_data)) {
   fg13_sug <- fg13_sug[grepl("^rs", SNP) & nchar(ref) == 1 & nchar(alt) == 1][order(pval)][!duplicated(SNP)]
   rev_fg13_1e6 <- if (nrow(fg13_sug) > 0) {
     cl <- ld_clump(tibble(rsid = fg13_sug$SNP, pval = fg13_sug$pval),
-                   clump_kb = 10000, clump_r2 = 0.001, clump_p = 1e-6, plink_bin = PLINK, bfile = BFILE)
+                   clump_kb = 10000, clump_r2 = CLUMP_R2, clump_p = 1e-6, plink_bin = PLINK, bfile = BFILE)
     fg13_sug[SNP %in% cl$rsid]
   } else data.table()
   message("    Reverse FinnGen R13 F5_INSOMNIA: ", nrow(rev_fg13_5e8), " (p<5e-8), ", nrow(rev_fg13_1e6), " (p<1e-6)")
@@ -282,9 +282,9 @@ if (!is.null(ext)) {
   master_bim   <- bim[rsid %in% master_rsids, .(SNP = rsid, chr, pos, a1, a2, key)]
   master_keys  <- unique(master_bim$key)
 
-  # Also define +/-250 kb coloc windows around EVERY Female BioT & Total T instrument (r2 < 0.001)
-  coloc_leads_biot   <- clumped_data$clumped_list[["Bioavailable T (F)|0.001"]][, .(SNP, chr, pos)]
-  coloc_leads_totalt <- clumped_data$clumped_list[["Total T (F)|0.001"]][, .(SNP, chr, pos)]
+  # Also define +/-250 kb coloc windows around EVERY Female BioT & Total T instrument (r2 < CLUMP_R2)
+  coloc_leads_biot   <- clumped_data$clumped_list[[paste("Bioavailable T (F)", CLUMP_R2, sep = "|")]][, .(SNP, chr, pos)]
+  coloc_leads_totalt <- clumped_data$clumped_list[[paste("Total T (F)", CLUMP_R2, sep = "|")]][, .(SNP, chr, pos)]
   coloc_win_rsids    <- character(0)
   coloc_exp_slices   <- list()
 
@@ -533,10 +533,8 @@ run_pair <- function(inst_dt, exp_name, out_dt, out_name, out_meta_item,
 message("[4/7] Running forward MR on FinnGen R13 ...")
 fwd_rows <- list()
 loo_rows <- list()
-shbg_ext <- ext$exp_ext[["SHBG (F)"]]
 bmi_ext  <- ext$exp_ext[["BMI (F)"]]
 bmi_sig_snps  <- bmi_ext[pval < 5e-8]$SNP
-shbg_sig_snps <- shbg_ext[pval < 5e-8]$SNP
 
 for (key_cl in names(clumped_data$clumped_list)) {
   parts    <- strsplit(key_cl, "|", fixed = TRUE)[[1]]
@@ -545,38 +543,23 @@ for (key_cl in names(clumped_data$clumped_list)) {
   inst     <- clumped_data$clumped_list[[key_cl]]
   bld      <- inst$build[1]
 
-  # SHBG gene coordinates: GRCh37 7,533,733-7,536,805; GRCh38 7,613,946-7,633,469
-  shbg_lo_250 <- if (bld == "GRCh38") 7613946L - 250000L else 7533733L - 250000L
-  shbg_hi_250 <- if (bld == "GRCh38") 7633469L + 250000L else 7536805L + 250000L
-
+  # Instrument subsets: all SNPs, and BMI-pleiotropy filtered (drop SNPs
+  # genome-wide significant for female BMI)
   subsets <- list("All" = inst)
-  if (exp_name %in% c("Bioavailable T (F)", "Total T (F)", "SHBG (F)",
-                      "Bioavailable T (M)", "Total T (M)",
-                      "Bioavailable T (Combined)", "Total T (Combined)") && clump_r2 == 0.001) {
-    in_250 <- (inst$chr == "17" & inst$pos >= shbg_lo_250 & inst$pos <= shbg_hi_250)
-    if (sum(!in_250) >= 3) subsets[["Excl. SHBG +-250kb"]] <- inst[!in_250]
-  }
-  if (exp_name %in% c("Bioavailable T (F)", "Total T (F)") && clump_r2 == 0.001) {
-    in_2mb <- (inst$chr == "17" & inst$pos >= 5.5e6 & inst$pos <= 9.5e6)
-    if (sum(!in_2mb) >= 3) subsets[["Excl. chr17 SHBG +-2Mb"]] <- inst[!in_2mb]
-    if (sum(in_2mb)  >= 3) subsets[["Cis-SHBG only"]]          <- inst[in_2mb]
-    inst_no_bmi  <- inst[!SNP %in% bmi_sig_snps]
-    inst_no_shbg <- inst[!SNP %in% shbg_sig_snps]
-    inst_clean   <- inst[!(SNP %in% bmi_sig_snps | SNP %in% shbg_sig_snps)]
-    if (nrow(inst_no_bmi)  >= 3) subsets[["Excl. BMI GWS SNPs"]]        <- inst_no_bmi
-    if (nrow(inst_no_shbg) >= 3) subsets[["Excl. SHBG GWS SNPs"]]       <- inst_no_shbg
-    if (nrow(inst_clean)   >= 3) subsets[["Excl. SHBG & BMI GWS SNPs"]] <- inst_clean
+  if (exp_name %in% c("Bioavailable T (F)", "Total T (F)")) {
+    inst_no_bmi <- inst[!SNP %in% bmi_sig_snps]
+    if (nrow(inst_no_bmi) >= 3) subsets[["Excl. BMI GWS SNPs"]] <- inst_no_bmi
   }
 
   for (onm in names(ext$out_ext)) {
     for (sub_nm in names(subsets)) {
       # Run 10,000-draw MR-PRESSO on headline R13 Female BioT/TotalT (All), 2,000 draws on Male/Combined All
       n_pr <- 0L
-      if (onm == "FinnGen R13 Insomnia" && sub_nm == "All" && clump_r2 == 0.001) {
+      if (onm == "FinnGen R13 Insomnia" && sub_nm == "All") {
         if (exp_name %in% c("Bioavailable T (F)", "Total T (F)")) n_pr <- 10000L
         else if (exp_name %in% c("Bioavailable T (M)", "Total T (M)", "Bioavailable T (Combined)", "Total T (Combined)")) n_pr <- 2000L
       }
-      want_loo <- (onm == "FinnGen R13 Insomnia" && sub_nm == "All" && clump_r2 == 0.001 &&
+      want_loo <- (onm == "FinnGen R13 Insomnia" && sub_nm == "All" &&
                    exp_name %in% c("Bioavailable T (F)", "Total T (F)"))
       out_obj <- run_pair(
         inst_dt = subsets[[sub_nm]], exp_name = exp_name,
@@ -630,7 +613,7 @@ for (rnm in names(rev_sources)) {
     res <- run_pair(
       inst_dt = r_inst, exp_name = rnm,
       out_dt = ext$exp_ext[[enm]], out_name = enm, out_meta_item = meta_c,
-      clump_r2 = 0.001, subset_label = "Reverse MR",
+      clump_r2 = CLUMP_R2, subset_label = "Reverse MR",
       exp_full_ext = r_inst, n_presso = 0L
     )
     if (!is.null(res)) rev_rows[[length(rev_rows) + 1]] <- res
@@ -690,13 +673,13 @@ fwrite(fwd_df, file.path(OUT_DIR, "mr_r13_forward.tsv"), sep = "\t")
 fwrite(loo_df, file.path(OUT_DIR, "mr_r13_loo.tsv"),     sep = "\t")
 fwrite(rev_df, file.path(OUT_DIR, "mr_r13_reverse.tsv"), sep = "\t")
 
-message("\n[7/7] ==================== FINNGEN R13 HEADLINE SUMMARY (EUR, r2 < 0.001) ====================")
+message("\n[7/7] ==================== FINNGEN R13 HEADLINE SUMMARY (EUR, r2 < 0.01) ====================")
 print(as.data.frame(
-  fwd_df %>% filter(outcome == "FinnGen R13 Insomnia", subset == "All", clump_r2 == 0.001) %>%
+  fwd_df %>% filter(outcome == "FinnGen R13 Insomnia", subset == "All") %>%
     select(exposure, method, nsnp, n_proxies, OR, OR_lo, OR_hi, pval, mean_F, egger_int_p, presso_n_outliers, presso_global_p)
 ), digits = 4, row.names = FALSE)
 
-message("\n==================== SENSITIVITY SUBSETS (FEMALE T -> FINNGEN R13, IVW & WM) ====================")
+message("\n==================== BMI SENSITIVITY (FEMALE T -> FINNGEN R13, IVW & WM) ====================")
 print(as.data.frame(
   fwd_df %>% filter(outcome == "FinnGen R13 Insomnia", exposure %in% c("Bioavailable T (F)", "Total T (F)"),
                     method %in% c("IVW", "Weighted median")) %>%
@@ -704,7 +687,7 @@ print(as.data.frame(
 ), digits = 4, row.names = FALSE)
 
 if (nrow(loo_df) > 0) {
-  message("\n==================== LEAVE-ONE-OUT SUMMARY (FINNGEN R13, EUR r2 < 0.001) ====================")
+  message("\n==================== LEAVE-ONE-OUT SUMMARY (FINNGEN R13, EUR r2 < 0.01) ====================")
   for (ex in unique(loo_df$exposure)) {
     sub <- loo_df[exposure == ex]
     cat(sprintf("  %-20s K=%d | OR %.3f..%.3f | p %.4g..%.4g | p<0.05 in %d/%d\n",
