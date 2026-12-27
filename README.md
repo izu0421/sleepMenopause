@@ -105,13 +105,13 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 | Script | Output | Manuscript |
 |--------|--------|------------|
 | `scripts/figures/make_fig1_age_sleep.py` | Age-stratified female sleep domains | Figure 1 |
-| `scripts/figures/make_fig5_mr.py` | Single-row MR study-design schematic (with GWAS Ns), female MR forest + table & FinnGen R13 SNP scatter | Figure 5 |
+| `scripts/figures/make_fig5_mr.py` | MR study-design schematic (with GWAS Ns), bioavailable T SNP scatters (FinnGen R13 and UKB female) and liability-SD forest + table (FinnGen R13 methods and MVMR adj. SHBG, UKB female methods and `MRlap`, meta-analysis) | Figure 5 |
 | `scripts/figures/make_fig6_single_cell.py` | 3-organ schematic, projected 11-female adrenal UMAP, ovary/adrenal `lmer`, and neurons-only brain `AR` | Figure 6 |
 | `scripts/figures/make_fig7_alphagenome.py` | Cell-conditioned AlphaGenome2 adrenal/ovary/hypothalamic variant-to-gene targets | Figure 7 |
 | `scripts/figures/make_suppl_fig3_hca.py` | Pan-tissue female `AR` expression, breast sensitivity and HCA overview | Suppl. Fig. 3 |
 | `scripts/figures/make_suppl_fig4_ag2_flow.py` | AlphaGenome2 testosterone-to-sleep pathway flow diagram | Suppl. Fig. 4 |
 | `scripts/figures/make_suppl_fig5_sc_ag2_qc.py` | Single-cell and AlphaGenome2 multi-donor concordance QC | Suppl. Fig. 5 |
-| `scripts/figures/make_suppl_fig6_mr_validation.py` | 6-panel female MR validation audit (FinnGen R13, UKB Female `MRlap`, LDSC, MVMR, reverse MR, UKB scatter, LOO) | Suppl. Fig. 6 |
+| `scripts/figures/make_suppl_fig6_mr_validation.py` | 4-panel MR sensitivity figure (LDSC intercept and `r_g`, MVMR incl. SHBG and BMI, reverse MR, leave-one-out) | Suppl. Fig. 6 |
 | `scripts/figures/make_suppl_fig7_adrenal_female.py` | 11-female 4-study adrenal cortical validation and age trajectories | Suppl. Fig. 7 |
 | `scripts/figures/make_suppl_fig8_cortisol_h2p.py` | `hormone2phenotype` CLI generalisability benchmark (CORNET cortisol → FinnGen R13 & UKB female depression, HCA reception & 11-female adrenal ZF) | Suppl. Fig. 8 |
 

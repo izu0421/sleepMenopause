@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 """
-Build publication-grade Nature-style 6-panel MR Validation & Sensitivity Audit Figure
-(Supplementary Figure 6 — natively sized at 8.0 x 9.5 in for 1:1 A4 portrait export):
-  All panels female-focused (no male rows), FinnGen R13 outcome
-  (1000G EUR, r² < 0.01, both-sides r² >= 0.8 proxies):
-  Panel A: FinnGen R13 (IVW & Weighted median) vs UKB female (IVW & MRlap)
-  Panel B: Bivariate LDSC cross-trait intercept (gcov_int) & genetic correlation (rg)
-  Panel C: Pleiotropy-robust methods (Bioavailable T -> FinnGen R13 vs UKB female)
-  Panel D: Multivariable MR on FinnGen R13 (adjusting for SHBG & BMI) & Bidirectional Reverse MR
-  Panel E: SNP-level scatter for Bioavailable T (F) -> UKB Female Insomnia (moved from Fig 5C)
-  Panel F: Leave-one-out IVW stability for Bioavailable T (F) -> FinnGen R13 Insomnia
+Supplementary Figure 6: MR sensitivity analyses (female exposures, 1000G EUR,
+r² < 0.01, both-sides r² >= 0.8 proxies). Natively 8.0 x 6.6 in.
+  Panel A: Bivariate LDSC cross-trait intercept (gcov_int) and genetic
+           correlation (rg) for each exposure with FinnGen R13 and UKB female insomnia
+  Panel B: Multivariable MR on FinnGen R13 insomnia (SHBG, BMI adjustment;
+           SHBG estimates at fixed bioavailable or total T)
+  Panel C: Reverse MR (insomnia -> exposure), FinnGen R13 and UKB female
+  Panel D: Leave-one-out IVW for bioavailable T (F) -> FinnGen R13 insomnia
 
-2026-12: SHBG removed as a univariable exposure / reverse-MR outcome (it remains
-an MVMR covariate); SHBG-locus exclusions and the r² < 0.3 LD-correlated IVW
-were dropped, BMI-SNP exclusion was dropped (BMI is handled by MVMR), and every
-analysis uses a single clumping threshold (r² < 0.01);
-SNP counts, leave-one-out summaries and axis limits are now
-computed from the result tables instead of being typed in.
+2026-12: univariable forest (exposures x cohorts), pleiotropy-robust methods and
+the UKB SNP scatter moved to main Figure 5 (panels B-C). SHBG is an MVMR
+covariate only; SHBG-locus and BMI-SNP exclusions and the r² < 0.3
+LD-correlated IVW were dropped; one clumping threshold (r² < 0.01) throughout.
+SNP counts, leave-one-out summaries and axis limits come from the result tables.
 
 Outputs:
   remade_figures/fig_mr_validation_audit.{pdf,png,svg}
@@ -134,105 +131,18 @@ def main():
     r13_mvmr = pd.read_csv(os.path.join(DATA_DIR, "mr_r13_mvmr.tsv"), sep="\t")
     r13_ldsc = pd.read_csv(os.path.join(DATA_DIR, "mr_r13_ldsc.tsv"), sep="\t")
 
-    univ  = pd.read_csv(os.path.join(DATA_DIR, "mr_validation_univariable.tsv"), sep="\t")
     ldsc  = pd.read_csv(os.path.join(DATA_DIR, "mr_validation_ldsc.tsv"), sep="\t")
-    mrl   = pd.read_csv(os.path.join(DATA_DIR, "mr_validation_mrlap.tsv"), sep="\t")
     rev   = pd.read_csv(os.path.join(DATA_DIR, "mr_validation_reverse.tsv"), sep="\t")
-    u_bio = pd.read_csv(os.path.join(RAW_CACHE, "univ_harm_BioT.tsv"), sep="\t")
 
-    fig = plt.figure(figsize=(8.0, 9.5), facecolor="white")
-    outer = gridspec.GridSpec(3, 2, figure=fig, left=0.150, right=0.982,
-                              top=0.932, bottom=0.050, wspace=0.38, hspace=0.35,
-                              width_ratios=[1.16, 1.0], height_ratios=[0.98, 1.08, 0.88])
-
-    # ==========================================================================
-    # PANEL A: FinnGen R13 vs UKB female (EUR r² < 0.01)
-    # ==========================================================================
-    gs_a = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 0], wspace=0.10)
-    ax_a1 = fig.add_subplot(gs_a[0, 0])
-    ax_a2 = fig.add_subplot(gs_a[0, 1])
-
-    fg_specs = [
-        ("Bioavailable T (F)", "BioT",   "Bioavailable T"),
-        ("Total T (F)",        "TotalT", "Total T"),
-        ("BMI (F)",            "BMI",    "BMI"),
-    ]
-    y_pos_a1, y_lbl_a1, p_a1 = [], [], []
-    for idx, (exp_n, tag, lbl) in enumerate(reversed(fg_specs)):
-        row_ivw = r13_fwd[(r13_fwd["exposure"] == exp_n) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["subset"] == "All") &
-                          (r13_fwd["method"] == "IVW")].iloc[0]
-        row_wm  = r13_fwd[(r13_fwd["exposure"] == exp_n) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["subset"] == "All") &
-                          (r13_fwd["method"] == "Weighted median")].iloc[0]
-        c = COL[tag]
-        ax_a1.errorbar(row_ivw["b"], idx + 0.14, xerr=1.96 * row_ivw["se"],
-                       fmt="o", color=c, ecolor=c, elinewidth=1.05, capsize=1.8, ms=3.5, zorder=4)
-        ax_a1.errorbar(row_wm["b"], idx - 0.14, xerr=1.96 * row_wm["se"],
-                       fmt="^", mfc="white", mec=c, ecolor=c, alpha=0.88, elinewidth=0.80,
-                       capsize=1.4, ms=3.0, zorder=3)
-        x_hi = max(row_ivw["b"] + 1.96 * row_ivw["se"], row_wm["b"] + 1.96 * row_wm["se"])
-        is_sig = row_ivw["pval"] < 0.05
-        p_a1.append((x_hi, idx, fmt_p_sci(row_ivw["pval"]),
-                     dict(fontsize=5.2, fontweight="bold" if is_sig else "normal",
-                          color=c if is_sig else "#5D6D7E")))
-        y_pos_a1.append(idx); y_lbl_a1.append(lbl)
-
-    ax_a1.axvline(0, color="#2C3E50", lw=0.65, ls=":", zorder=1)
-    ax_a1.set_yticks(y_pos_a1); ax_a1.set_yticklabels(y_lbl_a1, fontsize=5.5)
-    ax_a1.set_ylim(-0.6, len(fg_specs) - 0.4)
-    fit_x(ax_a1, pad_right=0.45)
-    place_p(ax_a1, p_a1)
-    ax_a1.set_xlabel("Log-odds per SD exposure")
-    ax_a1.set_title("FinnGen R13 insomnia", fontsize=6.6, pad=5)
-    clean_ax(ax_a1)
-
-    ukb_specs = [
-        ("Bioavailable T (F)", "BioT",   "UKB Insomnia (Female)", "UKB_Female", "Bioavailable T"),
-        ("Total T (F)",        "TotalT", "UKB Insomnia (Female)", "UKB_Female", "Total T"),
-        ("BMI (F)",            "BMI",    "UKB Insomnia (Female)", "UKB_Female", "BMI"),
-    ]
-    y_pos_a2, y_lbl_a2, p_a2 = [], [], []
-    for idx, (exp_n, tag, out_n, otag, lbl) in enumerate(reversed(ukb_specs)):
-        row_ivw = univ[(univ["exposure"] == exp_n) & (univ["outcome"] == out_n) &
-                       (univ["subset"] == "All") &
-                       (univ["method"] == "IVW")].iloc[0]
-        row_mrl = mrl[(mrl["exp_tag"] == tag) & (mrl["out_tag"] == otag)].iloc[0]
-        c = COL[tag]
-        ax_a2.errorbar(row_ivw["b"], idx + 0.14, xerr=1.96 * row_ivw["se"],
-                       fmt="o", color=c, ecolor=c, elinewidth=1.05, capsize=1.8, ms=3.5, zorder=4)
-        ax_a2.errorbar(row_mrl["alpha_mrlap_raw"], idx - 0.14, xerr=1.96 * row_mrl["se_mrlap_raw"],
-                       fmt="D", mfc="white", mec=c, ecolor=c, alpha=0.88, elinewidth=0.80,
-                       capsize=1.4, ms=2.9, zorder=3)
-        x_hi = max(row_ivw["b"] + 1.96 * row_ivw["se"],
-                   row_mrl["alpha_mrlap_raw"] + 1.96 * row_mrl["se_mrlap_raw"])
-        is_sig = row_ivw["pval"] < 0.05
-        p_a2.append((x_hi, idx, fmt_p_sci(row_ivw["pval"]),
-                     dict(fontsize=5.2, fontweight="bold" if is_sig else "normal",
-                          color=c if is_sig else "#5D6D7E")))
-        y_pos_a2.append(idx); y_lbl_a2.append(lbl)
-
-    ax_a2.axvline(0, color="#2C3E50", lw=0.65, ls=":", zorder=1)
-    ax_a2.set_yticks(y_pos_a2); ax_a2.set_yticklabels([])
-    ax_a2.set_ylim(-0.6, len(ukb_specs) - 0.4)
-    fit_x(ax_a2, pad_right=0.45)
-    place_p(ax_a2, p_a2)
-    ax_a2.set_xlabel("\u03b2 per SD exposure")
-    ax_a2.set_title("UKB female insomnia", fontsize=6.6, pad=5)
-    clean_ax(ax_a2)
-
-    leg_a = [
-        Line2D([0], [0], marker="o", color="#2C3E50", lw=1.0, ms=3.5, label="IVW"),
-        Line2D([0], [0], marker="^", color="#2C3E50", mfc="white", lw=0.8, ms=3.2, label="Weighted median"),
-        Line2D([0], [0], marker="D", color="#2C3E50", mfc="white", lw=0.8, ms=3.0, label="MRlap"),
-    ]
-    fig.legend(handles=leg_a, loc="upper left", bbox_to_anchor=(0.06, 0.985),
-               ncol=3, frameon=False, fontsize=5.7, handlelength=1.4, columnspacing=1.0)
+    fig = plt.figure(figsize=(8.0, 6.6), facecolor="white")
+    outer = gridspec.GridSpec(2, 2, figure=fig, left=0.135, right=0.982,
+                              top=0.930, bottom=0.075, wspace=0.42, hspace=0.36,
+                              width_ratios=[1.10, 1.0])
 
     # ==========================================================================
-    # PANEL B: Bivariate LDSC gcov_int (moved from Fig 5D) & rg
+    # PANEL A: Bivariate LDSC cross-trait intercept & genetic correlation
     # ==========================================================================
-    gs_b = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 1], wspace=0.14)
+    gs_b = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 0], wspace=0.14)
     ax_b1 = fig.add_subplot(gs_b[0, 0])
     ax_b2 = fig.add_subplot(gs_b[0, 1], sharey=ax_b1)
 
@@ -290,63 +200,19 @@ def main():
     clean_ax(ax_b1); clean_ax(ax_b2)
 
     # ==========================================================================
-    # PANEL C: Pleiotropy-robust methods (Bioavailable T (F))
+    # PANEL B: Multivariable MR (FinnGen R13); PANEL C: Reverse MR (R13 + UKB female)
     # ==========================================================================
-    gs_c = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[1, 0], wspace=0.10)
-    ax_c1 = fig.add_subplot(gs_c[0, 0])
-    ax_c2 = fig.add_subplot(gs_c[0, 1])
-
-    # Same method rows in both sub-panels (MR-PRESSO was run on FinnGen R13 only)
-    c_methods = ["IVW", "Weighted median", "MR-Egger", "MR-PRESSO"]
-    c_y = {m: len(c_methods) - 1 - i for i, m in enumerate(c_methods)}
-
-    def draw_c(ax, tbl, outcome, title, xlabel, show_labels):
-        p_items, k = [], None
-        for meth in c_methods:
-            hit = pick(tbl, exposure="Bioavailable T (F)", outcome=outcome,
-                       clump_r2=CLUMP_R2, subset="All", method=meth)
-            y = c_y[meth]
-            if not len(hit):
-                ax.text(0.5, y, "not run", transform=ax.get_yaxis_transform(),
-                        ha="center", va="center", fontsize=5.0, style="italic", color="#94A3B8")
-                continue
-            row = hit.iloc[0]
-            if meth == "IVW":
-                k = int(row["nsnp"])
-            is_sig = row["pval"] < 0.05
-            col_pt = COL["BioT"] if is_sig else "#5D6D7E"
-            ax.errorbar(row["b"], y, xerr=1.96 * row["se"], fmt=METH_MARKER.get(meth, "o"), color=col_pt,
-                        ecolor=col_pt, elinewidth=0.95, capsize=1.6, ms=3.2, zorder=4)
-            p_items.append((row["b"] + 1.96 * row["se"], y, fmt_p_sci(row["pval"]),
-                            dict(fontsize=5.0, fontweight="bold" if is_sig else "normal", color=col_pt)))
-        ax.axvline(0, color="#2C3E50", lw=0.65, ls=":")
-        ax.set_yticks(list(c_y.values()))
-        ax.set_yticklabels(list(c_y.keys()) if show_labels else [], fontsize=5.4)
-        ax.set_ylim(-0.6, len(c_methods) - 0.4)
-        fit_x(ax, pad_right=0.55)
-        place_p(ax, p_items)
-        ax.set_xlabel(xlabel)
-        ax.set_title(f"{title} ({k} SNPs)", fontsize=6.6, pad=5)
-        clean_ax(ax)
-
-    draw_c(ax_c1, r13_fwd, "FinnGen R13 Insomnia", "FinnGen R13",
-           "Log-odds per SD BioT", show_labels=True)
-    draw_c(ax_c2, univ, "UKB Insomnia (Female)", "UKB female",
-           "\u03b2 per SD BioT", show_labels=False)
-
-    # ==========================================================================
-    # PANEL D: Multivariable MR (FinnGen R13) & Reverse MR (R13 + UKB Female)
-    # ==========================================================================
-    gs_d = gridspec.GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[1, 1], hspace=0.58, height_ratios=[1.22, 1.02])
-    ax_d1 = fig.add_subplot(gs_d[0, 0])
-    ax_d2 = fig.add_subplot(gs_d[1, 0])
+    ax_d1 = fig.add_subplot(outer[0, 1])
+    ax_d2 = fig.add_subplot(outer[1, 0])
 
     d1_specs = [
-        ("TotalT_SHBG",     "TotalT", "Total T (+SHBG)"),
-        ("BioT_BMI",        "BioT",   "BioT (+BMI)"),
         ("BioT_SHBG",       "BioT",   "BioT (+SHBG)"),
+        ("BioT_SHBG",       "SHBG",   "SHBG (+BioT)"),
+        ("BioT_BMI",        "BioT",   "BioT (+BMI)"),
         ("BioT_SHBG_BMI",   "BioT",   "BioT (+SHBG+BMI)"),
-        ("BioT_SHBG_BMI",   "BMI",    "BMI (+BioT+SHBG)"),
+        ("TotalT_SHBG",     "TotalT", "Total T (+SHBG)"),
+        ("TotalT_SHBG",     "SHBG",   "SHBG (+Total T)"),
+        ("TotalT_SHBG_BMI", "SHBG",   "SHBG (+Total T+BMI)"),
     ]
     y_d1, lbl_d1, p_d1 = [], [], []
     for idx, (mod, etag, lbl) in enumerate(reversed(d1_specs)):
@@ -407,61 +273,9 @@ def main():
     clean_ax(ax_d2)
 
     # ==========================================================================
-    # PANEL E (moved from Fig 5C): SNP Scatter — BioT (F) -> UKB Female Insomnia
+    # PANEL D: Leave-one-out IVW stability on FinnGen R13
     # ==========================================================================
-    ax_e = fig.add_subplot(outer[2, 0])
-    sub_uk = u_bio.dropna(subset=["beta_BioT", "se_BioT", "beta_UKB_Female", "se_UKB_Female"]).copy()
-    flip_uk = sub_uk["beta_BioT"] < 0
-    sub_uk.loc[flip_uk, ["beta_BioT", "beta_UKB_Female"]] *= -1
-
-    w_u = 1.0 / (sub_uk["se_UKB_Female"].values ** 2)
-    b_u0 = np.sum(w_u * sub_uk["beta_BioT"].values * sub_uk["beta_UKB_Female"].values) / np.sum(w_u * sub_uk["beta_BioT"].values ** 2)
-    qi_u = w_u * (sub_uk["beta_UKB_Female"].values - b_u0 * sub_uk["beta_BioT"].values) ** 2
-    is_out_uk = qi_u > 10.83
-
-    ax_e.axhline(0, color=GREY, lw=0.6, zorder=1)
-    h_u_reg = sub_uk[~is_out_uk]
-    ax_e.errorbar(h_u_reg["beta_BioT"], h_u_reg["beta_UKB_Female"],
-                  xerr=1.96 * h_u_reg["se_BioT"], yerr=1.96 * h_u_reg["se_UKB_Female"],
-                  fmt="none", ecolor="#E5E9F0", elinewidth=0.35, zorder=1)
-    ax_e.scatter(h_u_reg["beta_BioT"], h_u_reg["beta_UKB_Female"],
-                 s=9, color=SLATE, alpha=0.58, lw=0, zorder=2)
-    ax_e.scatter(sub_uk[is_out_uk]["beta_BioT"], sub_uk[is_out_uk]["beta_UKB_Female"],
-                 s=24, facecolor="none", edgecolor=COL["BMI"], lw=0.95, zorder=4)
-
-    r_uk_mrl = mrl[(mrl["exp_tag"] == "BioT") & (mrl["out_tag"] == "UKB_Female")].iloc[0]
-    b_uk_ivw = float(r_uk_mrl["alpha_raw"])
-    b_uk_mrl = float(r_uk_mrl["alpha_mrlap_raw"])
-    b_uk_wm  = float(univ[(univ["exposure"] == "Bioavailable T (F)") & (univ["outcome"] == "UKB Insomnia (Female)") &
-                          (univ["subset"] == "All") & (univ["method"] == "Weighted median")]["b"].iloc[0])
-
-    xmax_e = sub_uk["beta_BioT"].max() * 1.08
-    xs_e = np.array([0.0, xmax_e])
-    ax_e.plot(xs_e, b_uk_ivw * xs_e, color=COL["BioT"], ls="-",  lw=1.35, zorder=5)
-    ax_e.plot(xs_e, b_uk_mrl * xs_e, color=PLUM,        ls="--", lw=1.30, zorder=5)
-    ax_e.plot(xs_e, b_uk_wm  * xs_e, color=COL["SHBG"], ls="-.", lw=1.15, zorder=4)
-
-    ax_e.set_xlim(0, xmax_e)
-    _ye = max(0.024, float(np.nanmax(np.abs(sub_uk["beta_UKB_Female"]))) * 1.10)
-    ax_e.set_ylim(-_ye, _ye)
-    ax_e.set_xlabel("SNP effect on bioavailable T (SD)")
-    ax_e.set_ylabel("SNP effect on UKB female insomnia (\u03b2)")
-    ax_e.set_title(f"BioT \u2192 UKB female insomnia ({len(sub_uk)} SNPs)", fontsize=6.6, pad=5)
-    clean_ax(ax_e)
-
-    leg_e = [
-        Line2D([], [], color=COL["BioT"], ls="-",  lw=1.35, label="IVW"),
-        Line2D([], [], color=PLUM,        ls="--", lw=1.30, label="MRlap"),
-        Line2D([], [], color=COL["SHBG"], ls="-.", lw=1.15, label="Weighted median"),
-        Line2D([], [], marker="o", color="none", markerfacecolor="none", markeredgecolor=COL["BMI"], markeredgewidth=0.9, markersize=4.2, label="Outlier ($Q_i$ > 10.83)"),
-    ]
-    ax_e.legend(handles=leg_e, loc="upper right", frameon=True, facecolor="white",
-                edgecolor=LIGHT, framealpha=0.92, fontsize=5.0, handlelength=1.4, borderpad=0.28, labelspacing=0.18, ncol=2)
-
-    # ==========================================================================
-    # PANEL F: Leave-one-out IVW stability on FinnGen R13
-    # ==========================================================================
-    ax_f = fig.add_subplot(outer[2, 1])
+    ax_f = fig.add_subplot(outer[1, 1])
     loo_bio = r13_loo[r13_loo["exposure"] == "Bioavailable T (F)"].sort_values("b").reset_index(drop=True)
     full_r13 = r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
                        (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")].iloc[0]
@@ -491,9 +305,8 @@ def main():
     ax_f.set_title("Leave-one-out (BioT \u2192 FinnGen R13 insomnia)", fontsize=6.6, pad=5)
     clean_ax(ax_f)
 
-    for tag, (xf, yf) in [("A", (0.012, 0.985)), ("B", (0.515, 0.985)),
-                          ("C", (0.012, 0.652)), ("D", (0.515, 0.652)),
-                          ("E", (0.012, 0.295)), ("F", (0.515, 0.295))]:
+    for tag, (xf, yf) in [("A", (0.012, 0.985)), ("B", (0.540, 0.985)),
+                          ("C", (0.012, 0.485)), ("D", (0.540, 0.485))]:
         fig.text(xf, yf, tag, fontsize=11.0, fontweight="bold", color=NAVY, va="top", ha="left")
 
     save_standalone_and_a4(fig, OUT_DIR, "fig_mr_validation_audit")
