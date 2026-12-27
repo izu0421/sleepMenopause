@@ -57,7 +57,7 @@ sleepMenopause/
 
 ## Companion tool: `hormone2phenotype`
 
-Extending [`hormone2cell`](https://github.com/Teichlab/hormone2cell) from cell-type expression atlases to causal neuroendocrine circuits, our standalone companion Python package, CLI, and interactive Google Colab app live at **[`izu0421/hormone2phenotype`](https://github.com/izu0421/hormone2phenotype)**.
+Our standalone companion Python package, CLI, and interactive Google Colab app — mapping any `(hormone, phenotype, sex)` query across Mendelian randomisation, multi-organ single-cell atlases (optionally using the independent [`hormone2cell`](https://github.com/Teichlab/hormone2cell) package for single-cell scoring), and AlphaGenome 2 — live at **[`izu0421/hormone2phenotype`](https://github.com/izu0421/hormone2phenotype)**.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/izu0421/hormone2phenotype/blob/main/colab/hormone2phenotype_colab_app.ipynb)
 
