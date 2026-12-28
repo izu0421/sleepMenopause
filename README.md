@@ -1,7 +1,7 @@
 # sleepMenopause
 
-Analysis code for the study **"Multimodal mapping associates age-related
-androgen decline with perimenopausal sleep-onset disruption."**
+Analysis code for the study **"Hormone2phenotype links androgen decline to
+perimenopausal sleep disruption."**
 
 The project integrates population and clinical cohort analyses, sex-stratified
 Mendelian randomisation, multi-donor single-cell transcriptomics, and
