@@ -57,17 +57,17 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY   = "#1E293B"
-SLATE  = "#475569"
-MUTED  = "#64748B"
-GREY   = "#CBD5E1"
-LIGHT  = "#E2E8F0"
-BAND   = "#F8FAFC"
-RED    = "#C83E4D"
-BLUE   = "#2B5C8F"
-TEAL   = "#2E7D6B"
-PLUM   = "#7E57A0"
-ORANGE = "#D97724"
+NAVY   = "#18181B"
+SLATE  = "#4B5563"
+MUTED  = "#88898A"
+GREY   = "#CFCFD0"
+LIGHT  = "#E5E7EB"
+BAND   = "#F5F6F7"
+RED    = "#DC262F"
+BLUE   = "#16A9E8"
+TEAL   = "#16A9E8"
+PLUM   = "#7C3AED"
+ORANGE = "#7C3AED"
 MINUS  = "\u2212"
 
 
@@ -130,7 +130,7 @@ for sx, slbl in zip(snp_cx, snp_lbls):
     axS.add_patch(FancyBboxPatch(
         (sx - snp_w / 2, snp_y), snp_w, snp_h,
         boxstyle="round,pad=0.008,rounding_size=0.022",
-        facecolor="#7F8C9A", edgecolor="none", zorder=3,
+        facecolor=MUTED, edgecolor="none", zorder=3,
     ))
     axS.text(sx, snp_y + snp_h / 2, slbl, ha="center", va="center",
              fontsize=6.1, fontweight="bold", color="white", zorder=4)
@@ -167,7 +167,7 @@ axS.text(exp_x + exp_w / 2, exp_y + 0.036, "SHBG (N = 189,473)",
 axS.add_patch(FancyArrow(
     0.400, 0.466, 0.0, -0.155,
     width=0.145, head_width=0.255, head_length=0.056,
-    length_includes_head=True, facecolor="#8C96A2", edgecolor="none", zorder=3,
+    length_includes_head=True, facecolor=MUTED, edgecolor="none", zorder=3,
 ))
 axS.text(0.400, 0.405, "MR", ha="center", va="center",
          fontsize=6.9, fontweight="bold", color="white", zorder=4)
@@ -191,7 +191,7 @@ cnf_x, cnf_y, cnf_w, cnf_h = 0.855, 0.245, 0.132, 0.305
 axS.add_patch(FancyBboxPatch(
     (cnf_x, cnf_y), cnf_w, cnf_h,
     boxstyle="round,pad=0.006,rounding_size=0.022",
-    facecolor="#E2E8F0", edgecolor="#CBD5E1", lw=0.65, zorder=3,
+    facecolor="#E5E7EB", edgecolor="#CFCFD0", lw=0.65, zorder=3,
 ))
 axS.text(cnf_x + cnf_w / 2, cnf_y + cnf_h / 2, "Confounders",
          ha="center", va="center", rotation=-90,
@@ -352,9 +352,9 @@ axC.axhline(0, color=GREY, lw=0.6, zorder=1)
 reg = sub_fg[~outl]
 axC.errorbar(reg["beta_BioT"], reg["beta_FG_R13"],
              xerr=1.96 * reg["se_BioT"], yerr=1.96 * reg["se_FG_R13"],
-             fmt="none", ecolor="#E5E9F0", elinewidth=0.33, zorder=1)
+             fmt="none", ecolor="#D4D4D8", elinewidth=0.38, zorder=1)
 axC.scatter(reg["beta_BioT"], reg["beta_FG_R13"],
-            s=7.2, color=SLATE, alpha=0.58, lw=0, zorder=2)
+            s=7.2, color="#222222", alpha=0.72, lw=0, zorder=2)
 
 if outl.any():
     h_o = sub_fg[outl]
@@ -396,10 +396,10 @@ if outl.any():
 axC.legend(handles=legC, loc="upper right", frameon=True, facecolor="white",
            edgecolor=LIGHT, framealpha=0.92, fontsize=4.8, handlelength=1.35, borderpad=0.25, labelspacing=0.18)
 
-# ---- Bold panel letters (single row: A, B, C) -------------------------------
-fig.text(0.008, 0.968, "A", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
-fig.text(0.242, 0.968, "B", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
-fig.text(0.750, 0.968, "C", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
+# ---- Bold panel letters (single row: a, b, c) -------------------------------
+fig.text(0.008, 0.968, "a", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
+fig.text(0.242, 0.968, "b", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
+fig.text(0.750, 0.968, "c", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
 
 save_standalone_and_a4(fig, OUT_DIR, "fig5_mr_remade")
 print(f"Saved data-driven Figure 5 ({len(sub_fg)} SNPs, UKB -> FinnGen R13 only).")

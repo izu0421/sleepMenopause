@@ -57,17 +57,18 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY  = "#1E293B"
-SLATE = "#475569"
-MUTED = "#64748B"
-GREY  = "#CBD5E1"
-LIGHT = "#E2E8F0"
-BAND  = "#F8FAFC"
-RED   = "#C83E4D"
-BLUE  = "#2B5C8F"
-TEAL  = "#2E7D6B"
-PLUM  = "#7E57A0"
-AMBER = "#D97724"
+NAVY  = "#18181B"
+SLATE = "#4B5563"
+MUTED = "#88898A"
+GREY  = "#CFCFD0"
+LIGHT = "#E5E7EB"
+BAND  = "#F5F6F7"
+RED   = "#DC262F"
+BLUE  = "#16A9E8"
+BLUE_D = "#0277BD"
+TEAL  = "#88898A"
+PLUM  = "#7C3AED"
+AMBER = "#7C3AED"
 
 TISSUE_CLEAN = {
     "AdrenalGland": "Adrenal gland",
@@ -82,7 +83,7 @@ TISSUE_CLEAN = {
     "SalivaryGland": "Salivary gland",
     "SmallIntestine": "Small intestine",
 }
-TISSUE_COL = {"AdrenalGland": RED, "Hypothalamus": TEAL, "Ovary": PLUM, "Breast": BLUE}
+TISSUE_COL = {"AdrenalGland": RED, "Hypothalamus": BLUE, "Ovary": PLUM, "Breast": BLUE}
 
 # =============================================================================
 # LOAD DATA
@@ -159,7 +160,7 @@ t_order_A = multi_t + periph_t
 xmapA = {t: i for i, t in enumerate(t_order_A)}
 ymapA = {h: i for i, h in enumerate(HORMONE_ORDER)}
 
-cmap_hpc = LinearSegmentedColormap.from_list("hpc_rose", ["#FDE8D7", "#E67E66", "#C83E4D", "#6C1D45", "#2B1033"])
+cmap_hpc = LinearSegmentedColormap.from_list("hpc_rose", ["#FDE8E9", "#F48A90", "#DC262F", "#991B1B", "#4C0519"])
 axA.axvline(len(multi_t) - 0.5, color=NAVY, lw=0.8, ls="--", zorder=1)
 axA.axhline(len(HORMONE_ORDER) - 1.5, color=GREY, lw=0.55, ls=":", zorder=1)
 
@@ -412,9 +413,9 @@ legD_h = [
 axD.legend(handles=legD_h, loc="lower right", ncol=2, frameon=True, facecolor="white",
            edgecolor=LIGHT, framealpha=0.95, fontsize=5.35, handletextpad=0.25, columnspacing=0.7)
 
-# ---- Bold panel letters (clean, zero global banner!) ------------------------
-for tag, (xf, yf) in [("A", (0.015, 0.975)), ("B", (0.015, 0.595)),
-                      ("C", (0.445, 0.595)), ("D", (0.015, 0.305))]:
+# ---- Bold panel letters (clean lowercase Nature/PMC11586400 style) ----------
+for tag, (xf, yf) in [("a", (0.015, 0.975)), ("b", (0.015, 0.595)),
+                      ("c", (0.445, 0.595)), ("d", (0.015, 0.305))]:
     fig.text(xf, yf, tag, fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
 fig.text(0.048, 0.593, "Breast HR+ luminal $\\it{AKR1C3}$ donor QC",
          fontsize=7.1, fontweight="bold", color=NAVY, va="top", ha="left")

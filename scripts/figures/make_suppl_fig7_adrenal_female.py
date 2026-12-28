@@ -41,19 +41,19 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY   = "#1E293B"
-SLATE  = "#475569"
-MUTED  = "#64748B"
-GREY   = "#CBD5E1"
-LIGHT  = "#E2E8F0"
-RED    = "#C83E4D"
-DARKR  = "#9B2226"
-ROSE   = "#E5989B"
-BLUE   = "#2B5C8F"
-TEAL   = "#1E7A66"
-PLUM   = "#7E57A0"
-AMBER  = "#D97724"
-GOLD   = "#B45309"
+NAVY   = "#18181B"
+SLATE  = "#4B5563"
+MUTED  = "#88898A"
+GREY   = "#CFCFD0"
+LIGHT  = "#E5E7EB"
+RED    = "#DC262F"
+DARKR  = "#991B1B"
+ROSE   = "#F6B4B8"
+BLUE   = "#16A9E8"
+TEAL   = "#88898A"
+PLUM   = "#7C3AED"
+AMBER  = "#7C3AED"
+GOLD   = "#DC262F"
 MINUS  = "\u2212"
 
 # Load tables
@@ -168,8 +168,8 @@ ag_reg = [
 zone_col_map = {"ZR": DARKR, "ZF": RED, "ZG": ROSE}
 yC = np.arange(len(ag_reg))[::-1]
 
-# Warm highlight band behind VDR (row 0)
-axC.axhspan(yC[0] - 0.48, yC[0] + 0.46, facecolor="#FEF3C7", alpha=0.68, edgecolor="#F59E0B", lw=0.7, zorder=0)
+# Pale rose highlight band behind VDR (row 0)
+axC.axhspan(yC[0] - 0.48, yC[0] + 0.46, facecolor="#FDE8E9", alpha=0.85, edgecolor=RED, lw=0.7, zorder=0)
 axC.axvline(0, color=MUTED, ls="--", lw=0.85, zorder=1)
 axC.hlines(yC, 0, [r[3] for r in ag_reg], color=GREY, lw=1.4, zorder=2)
 
@@ -202,7 +202,7 @@ for frac, x0_f, zlab, zc in [(0.40, 0.00, "ZF: 4/10", RED),
     axC.text(x_scale_left + (x0_f + frac / 2.0) * x_scale_w, yb_bar, zlab,
              ha="center", va="center", fontsize=5.6, fontweight="bold",
              color="white" if zc != ROSE else NAVY, zorder=4)
-axC.text(x_scale_left, yb_bar + 0.34, "11-female AG2: 10/26 T vs 1/19 ins. (OR = 11.3, P = 0.014):",
+axC.text(x_scale_left, yb_bar + 0.34, "11-female AG2: 10/26 T vs 1/19 ins. (OR = 11.2, P = 0.014):",
          ha="left", va="bottom", fontsize=5.8, fontweight="bold", color=NAVY)
 
 axC.set_yticks(yC, [f"$\\it{{{r[0]}}}$" for r in ag_reg], fontsize=7.6)
@@ -238,8 +238,8 @@ reg_specs = [
 ]
 rng = np.random.default_rng(11)
 
-# Subtle warm vertical band behind VDR (x = 0)
-axD.axvspan(-0.46, 0.46, facecolor="#FEF3C7", alpha=0.65, edgecolor="#F59E0B", lw=0.7, zorder=0)
+# Subtle pale rose vertical band behind VDR (x = 0)
+axD.axvspan(-0.46, 0.46, facecolor="#FDE8E9", alpha=0.80, edgecolor=RED, lw=0.7, zorder=0)
 
 for xi, (g, zn, xlbl, p_lbl, is_vdr) in enumerate(reg_specs):
     sub = ad_pb[(ad_pb["gene"] == g) & (ad_pb["zone"] == zn)]

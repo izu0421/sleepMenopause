@@ -36,22 +36,23 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY  = "#1E293B"
-SLATE = "#475569"
-MUTED = "#64748B"
-LIGHT = "#E2E8F0"
-RED   = "#C83E4D"
-BLUE  = "#2B5C8F"
-TEAL  = "#2E7D6B"
-PLUM  = "#7E57A0"
-AMBER = "#D97724"
+NAVY  = "#18181B"
+SLATE = "#4B5563"
+MUTED = "#88898A"
+LIGHT = "#E5E7EB"
+RED   = "#DC262F"
+BLUE  = "#16A9E8"
+BLUE_D = "#0277BD"
+TEAL  = "#16A9E8"
+PLUM  = "#7C3AED"
+AMBER = "#7C3AED"
 MINUS = "\u2212"
 
 TISSUE_COL = {
     "AdrenalGland": RED,
-    "Hypothalamus": TEAL,
+    "Hypothalamus": BLUE,
     "Ovary": PLUM,
-    "Breast": BLUE,
+    "Breast": MUTED,
 }
 TISSUE_LABEL = {
     "AdrenalGland": "Adrenal gland",
@@ -59,7 +60,7 @@ TISSUE_LABEL = {
     "Ovary": "Ovary",
     "Breast": "Breast",
 }
-MOD_COLS = {0: RED, 1: AMBER, 2: TEAL}
+MOD_COLS = {0: RED, 1: PLUM, 2: BLUE_D}
 
 # Exact same 20 curated pathway loci as Figure 7
 CURATED_PATHWAY = {
@@ -232,8 +233,8 @@ for xh, ha, title in [(X_VAR, "right", "GWAS lead variant"),
 # Left pathway-module vertical bars
 mod_groups = [
     (0, n_m0 - 1, f"Endocrine /\nHPA\u2013HPG ({n_m0})", RED),
-    (n_m0, n_m0 + n_m1 - 1, f"Steroid &\nandrogen ({n_m1})", AMBER),
-    (n_m0 + n_m1, n_rows - 1, f"Sleep, arousal\n& RLS ({n_m2})", TEAL),
+    (n_m0, n_m0 + n_m1 - 1, f"Steroid &\nandrogen ({n_m1})", PLUM),
+    (n_m0 + n_m1, n_rows - 1, f"Sleep, arousal\n& RLS ({n_m2})", BLUE_D),
 ]
 for i0, i1, g_lbl, g_col in mod_groups:
     y_hi = ys_left[i0] + 0.012
@@ -254,7 +255,7 @@ for i, r in df.iterrows():
                                 boxstyle="round,pad=0.001", facecolor=m_col,
                                 edgecolor=NAVY, lw=0.4, zorder=4))
     ax.text(X_VAR - 0.008, yl, r["rsid"], ha="right", va="center", fontsize=6.2,
-            color=PLUM if r["nominated_gene"] == "OPRL1" else (TEAL if r["grp"] == "insomnia" else NAVY),
+            color=PLUM if r["nominated_gene"] == "OPRL1" else (BLUE_D if r["grp"] == "insomnia" else NAVY),
             fontweight="bold" if r["nominated_gene"] == "OPRL1" else "normal")
 
     # Ribbon: Variant -> Gene
@@ -272,7 +273,7 @@ for i, r in df.iterrows():
     ax.text(X_GENE + 0.018, yl, r["role"], ha="center", va="center",
             fontsize=5.35, color=SLATE, zorder=5)
     ax.text(X_GENE + 0.104, yl, fc_txt, ha="right", va="center",
-            fontsize=5.75, color=RED if r["raw_score"] < 0 else BLUE, fontweight="bold", zorder=5)
+            fontsize=5.75, color=RED if r["raw_score"] < 0 else BLUE_D, fontweight="bold", zorder=5)
 
     # Ribbon: Gene -> Cell type
     ct = r["ct_full"]

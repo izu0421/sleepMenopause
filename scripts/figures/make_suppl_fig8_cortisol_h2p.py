@@ -38,7 +38,7 @@ from matplotlib.patches import FancyBboxPatch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _a4_helper import save_standalone_and_a4
 
-BASE      = os.environ.get("SLEEPMENOPAUSE_DIR", ".")
+BASE      = os.environ.get("SLEEP_MENOPAUSE_DIR", os.environ.get("SLEEPMENOPAUSE_DIR", "."))
 CACHE_DIR = os.path.join(BASE, "remade_figures/data_cache")
 OUT_DIR   = os.path.join(BASE, "remade_figures")
 
@@ -64,18 +64,19 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY  = "#111827"
-INK   = "#1E293B"
-SLATE = "#475569"
-MUTED = "#64748B"
-GREY  = "#CBD5E1"
-LIGHT = "#E2E8F0"
-BAND  = "#F8FAFC"
-RED   = "#C83E4D"
-BLUE  = "#2B5C8F"
-TEAL  = "#1E7A66"
-PLUM  = "#7E57A0"
-AMBER = "#D97724"
+NAVY  = "#18181B"
+INK   = "#18181B"
+SLATE = "#4B5563"
+MUTED = "#88898A"
+GREY  = "#CFCFD0"
+LIGHT = "#E5E7EB"
+BAND  = "#F5F6F7"
+RED   = "#DC262F"
+BLUE  = "#16A9E8"
+BLUE_D = "#0277BD"
+TEAL  = "#16A9E8"
+PLUM  = "#7C3AED"
+AMBER = "#7C3AED"
 MINUS = "\u2212"
 
 
@@ -145,21 +146,21 @@ axCmd.set_xlim(0, 1); axCmd.set_ylim(0, 1); axCmd.axis("off")
 axCmd.add_patch(FancyBboxPatch(
     (0.0, 0.03), 1.0, 0.95,
     boxstyle="round,pad=0.008,rounding_size=0.022",
-    facecolor="#0F172A", edgecolor="#334155", lw=0.9,
+    facecolor="#18181B", edgecolor="#3F3F46", lw=0.9,
 ))
 axCmd.text(0.020, 0.895, "hormone2phenotype CLI   \u2014   External generalisability benchmark",
-           fontsize=6.3, fontweight="bold", color="#94A3B8", va="center")
-axCmd.plot([0.016, 0.984], [0.805, 0.805], color="#1E293B", lw=0.8)
-axCmd.plot([0.555, 0.555], [0.09, 0.75], color="#1E293B", lw=0.9)
+           fontsize=6.3, fontweight="bold", color="#A1A1AA", va="center")
+axCmd.plot([0.016, 0.984], [0.805, 0.805], color="#27272A", lw=0.8)
+axCmd.plot([0.555, 0.555], [0.09, 0.75], color="#27272A", lw=0.9)
 
 cmd_lines = [
-    ("$ ", "#38BDF8", "hormone2phenotype run \\", "#F8FAFC"),
-    ("",   "#38BDF8", "  --hormone cortisol \\", "#A7F3D0"),
-    ("",   "#38BDF8", "  --phenotype mood_depression \\", "#A7F3D0"),
-    ("",   "#38BDF8", "  --sex female \\", "#A7F3D0"),
-    ("",   "#38BDF8", "  --exposure-gwas cortisol_gwas.tsv.gz \\", "#FDE68A"),
-    ("",   "#38BDF8", "  --outcome-gwas depression_gwas.tsv.gz \\", "#FDE68A"),
-    ("",   "#38BDF8", "  --out outputs/cortisol_depression_female", "#E2E8F0"),
+    ("$ ", "#16A9E8", "hormone2phenotype run \\", "#FAFAFA"),
+    ("",   "#16A9E8", "  --hormone cortisol \\", "#7DD3FC"),
+    ("",   "#16A9E8", "  --phenotype mood_depression \\", "#7DD3FC"),
+    ("",   "#16A9E8", "  --sex female \\", "#7DD3FC"),
+    ("",   "#16A9E8", "  --exposure-gwas cortisol_gwas.tsv.gz \\", "#DDD6FE"),
+    ("",   "#16A9E8", "  --outcome-gwas depression_gwas.tsv.gz \\", "#DDD6FE"),
+    ("",   "#16A9E8", "  --out outputs/cortisol_depression_female", "#E4E4E7"),
 ]
 for li, (pref, pcol, txt, tcol) in enumerate(cmd_lines):
     yy = 0.715 - li * 0.102
@@ -170,12 +171,12 @@ for li, (pref, pcol, txt, tcol) in enumerate(cmd_lines):
         axCmd.text(0.022, yy, txt, fontsize=6.1, fontfamily="monospace", color=tcol, va="center")
 
 meta_items = [
-    ("Real public datasets evaluated", "#38BDF8", True),
-    ("1. Cortisol GWAS: CORNET 2021 (N = 25,314)", "#E2E8F0", False),
-    ("2. Depression: FinnGen R13 F5_DEPRESSIO (0% overlap)", "#E2E8F0", False),
-    ("   + UKB Female self-reported (N = 194,153)", "#94A3B8", False),
-    ("3. HCA Atlas: 37 female tissues (2,083 cell types)", "#E2E8F0", False),
-    ("4. Adrenal ZF: 11 female donors (6/6 enzymes held)", "#E2E8F0", False),
+    ("Real public datasets evaluated", "#16A9E8", True),
+    ("1. Cortisol GWAS: CORNET 2021 (N = 25,314)", "#E4E4E7", False),
+    ("2. Depression: FinnGen R13 F5_DEPRESSIO", "#E4E4E7", False),
+    ("   + UKB Female self-reported (N = 194,153)", "#A1A1AA", False),
+    ("3. HCA Atlas: 37 female tissues (2,083 cell types)", "#E4E4E7", False),
+    ("4. Adrenal ZF: 11 female donors (6/6 enzymes held)", "#E4E4E7", False),
 ]
 for mi, (mtxt, mcol, mbold) in enumerate(meta_items):
     yy = 0.71 - mi * 0.112
@@ -220,7 +221,7 @@ def _short_m(m):
         return "Weighted median (P < 1e-5)"
     return "MR-Egger (P < 1e-5)"
 
-forest_items = [("header", "FinnGen R13 F5_DEPRESSIO (0% overlap)", None)]
+forest_items = [("header", "FinnGen R13 F5_DEPRESSIO", None)]
 for _, r in fg_mr.iterrows():
     forest_items.append(("data", _short_m(r["method"]), (float(r["beta"]), float(r["ci_lo"]), float(r["ci_hi"]), float(r["pval"]), "IVW" in r["method"])))
 
@@ -239,7 +240,7 @@ for i, (kind, lbl, vals) in enumerate(forest_items):
     yt.append(yy)
     if kind == "header":
         yl.append(lbl)
-        axA.axhspan(yy - 0.42, yy + 0.42, facecolor="#F1F5F9", edgecolor="none", zorder=0)
+        axA.axhspan(yy - 0.42, yy + 0.42, facecolor=BAND, edgecolor="none", zorder=0)
         continue
     yl.append("  " + lbl)
     b, lo, hi, pv, is_prim = vals
@@ -273,18 +274,18 @@ axB.axhline(0.0, color=LIGHT, lw=0.7, zorder=0)
 axB.errorbar(
     fg_snp["beta_exp"], fg_snp["beta_out"],
     xerr=fg_snp["se_exp"], yerr=fg_snp["se_out"],
-    fmt="o", markersize=3.2, color=SLATE, ecolor=GREY,
-    elinewidth=0.5, alpha=0.85, markeredgecolor=NAVY, markeredgewidth=0.35, zorder=2,
+    fmt="o", markersize=3.0, color="#222222", ecolor=GREY,
+    elinewidth=0.5, alpha=0.82, markeredgecolor="none", zorder=2,
 )
 # Highlight canonical SERPINA6 CBG locus (rs9989237)
 cbg = fg_snp[fg_snp["SNP"] == "rs9989237"]
 if not cbg.empty:
     rc = cbg.iloc[0]
-    axB.scatter(rc["beta_exp"], rc["beta_out"], s=34, facecolor=AMBER, edgecolor=NAVY, lw=0.75, zorder=5)
+    axB.scatter(rc["beta_exp"], rc["beta_out"], s=34, facecolor=RED, edgecolor=NAVY, lw=0.75, zorder=5)
     axB.annotate("SERPINA6\n(rs9989237)", xy=(rc["beta_exp"], rc["beta_out"]),
                  xytext=(rc["beta_exp"] + 0.045, rc["beta_out"] + 0.020),
-                 fontsize=5.5, fontweight="bold", color="#B45309",
-                 arrowprops=dict(arrowstyle="-", color="#B45309", lw=0.6))
+                 fontsize=5.5, fontweight="bold", color=RED,
+                 arrowprops=dict(arrowstyle="-", color=RED, lw=0.6))
 
 xs = np.linspace(0, float(fg_snp["beta_exp"].max()) * 1.06, 80)
 b_ivw = float(fg_mr[fg_mr["method"].str.contains("IVW")]["beta"].iloc[0])
@@ -300,7 +301,7 @@ int_eg = float((np.linalg.pinv((X_eg.T * w_eg) @ X_eg) @ ((X_eg.T * w_eg) @ fg_s
 
 axB.plot(xs, b_ivw * xs, color=RED, lw=1.3, label=f"IVW (P = {p_ivw:.2f})", zorder=4)
 axB.plot(xs, b_wm * xs, color=BLUE, ls="--", lw=1.05, label=f"Weighted median (P = {p_wm:.2f})", zorder=4)
-axB.plot(xs, int_eg + b_eg * xs, color=TEAL, ls=":", lw=1.05, label=f"MR-Egger (P = {p_eg:.2f})", zorder=4)
+axB.plot(xs, int_eg + b_eg * xs, color=PLUM, ls=":", lw=1.05, label=f"MR-Egger (P = {p_eg:.2f})", zorder=4)
 axB.set_xlabel("SNP effect on morning cortisol (SD)", fontsize=6.2)
 axB.set_ylabel("SNP effect on FinnGen depression (log-OR)", fontsize=6.2)
 axB.set_title("b   SNP-level concordance (FinnGen R13, K = 13)", loc="left", fontsize=7.3, fontweight="bold", color=NAVY, pad=10)
@@ -317,13 +318,14 @@ t_sum = (
     .iloc[::-1]
     .reset_index(drop=True)
 )
-t_highlight = {"CerebralCortex": BLUE, "Pituitary": AMBER, "Hypothalamus": TEAL}
-bar_cols = [t_highlight.get(t, "#94A3B8") for t in t_sum["tissue"]]
+t_highlight = {"CerebralCortex": MUTED, "Pituitary": PLUM, "Hypothalamus": BLUE}
+t_lbl_col = {"CerebralCortex": NAVY, "Pituitary": PLUM, "Hypothalamus": BLUE_D}
+bar_cols = [t_highlight.get(t, "#E5E7EB") for t in t_sum["tissue"]]
 axC.barh(range(len(t_sum)), t_sum["max_strength"], height=0.68, color=bar_cols, edgecolor=NAVY, lw=0.5)
 axC.set_yticks(range(len(t_sum)), [pretty_tissue(t) for t in t_sum["tissue"]], fontsize=5.7)
 for lbl, t in zip(axC.get_yticklabels(), t_sum["tissue"]):
-    if t in t_highlight:
-        lbl.set_color(t_highlight[t]); lbl.set_fontweight("bold")
+    if t in t_lbl_col:
+        lbl.set_color(t_lbl_col[t]); lbl.set_fontweight("bold")
 axC.set_xlabel("Max cortisol receptor strength (NR3C1/2)", fontsize=6.2)
 axC.set_title("c   Pan-tissue cortisol reception (37 tissues)", loc="left", fontsize=7.3, fontweight="bold", color=NAVY, pad=7)
 
@@ -337,7 +339,7 @@ rng = np.random.default_rng(7)
 
 for xi, g in enumerate(zf_genes):
     sg = pb_zf[pb_zf["gene"] == g]
-    for mask_lt, xoff, col in [(True, -0.17, TEAL), (False, +0.17, RED)]:
+    for mask_lt, xoff, col in [(True, -0.17, MUTED), (False, +0.17, RED)]:
         vals = sg[sg["age"] < 50]["mean_expr"].values if mask_lt else sg[sg["age"] >= 50]["mean_expr"].values
         axD.plot([xi + xoff, xi + xoff], np.percentile(vals, [25, 75]), color=col, lw=1.25, alpha=0.65)
         axD.plot([xi + xoff - 0.10, xi + xoff + 0.10], [np.median(vals)] * 2, color=NAVY, lw=1.55, zorder=4)
@@ -354,7 +356,7 @@ axD.set_ylabel("Donor mean expression", fontsize=6.2)
 axD.set_ylim(-0.15, float(pb_zf[pb_zf["gene"].isin(zf_genes)]["mean_expr"].max()) + 0.85)
 axD.set_title("d   Adrenal zona fasciculata synthesis (11 female donors)", loc="left", fontsize=7.3, fontweight="bold", color=NAVY, pad=7)
 axD.legend(handles=[
-    Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
+    Line2D([], [], marker="o", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
     Line2D([], [], marker="o", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="Age \u226550 y"),
 ], loc="upper right", frameon=False, fontsize=5.4, ncol=2, handletextpad=0.3)
 
@@ -372,23 +374,23 @@ for t in ("Pituitary", "Hypothalamus", "CerebralCortex"):
 
 tct = pd.concat(parts, ignore_index=True).sort_values("Strength", ascending=False).head(12).iloc[::-1].reset_index(drop=True)
 tct["label"] = [format_ct(r["tissue"], r["Celltype_unique"]) for _, r in tct.iterrows()]
-ct_cols = {"Pituitary": AMBER, "Hypothalamus": TEAL, "CerebralCortex": BLUE}
+ct_cols = {"Pituitary": PLUM, "Hypothalamus": BLUE, "CerebralCortex": MUTED}
 
 yE = np.arange(len(tct))
 axE.barh(yE, tct["Strength"], height=0.66, color=[ct_cols[t] for t in tct["tissue"]], edgecolor=NAVY, lw=0.55)
 axE.set_yticks(yE, tct["label"], fontsize=5.8)
 for lbl, t, raw_l in zip(axE.get_yticklabels(), tct["tissue"], tct["label"]):
     if t == "Pituitary" and "corticotroph" in raw_l:
-        lbl.set_color("#B45309"); lbl.set_fontweight("bold")
+        lbl.set_color(PLUM); lbl.set_fontweight("bold")
     elif t == "Hypothalamus":
-        lbl.set_color(TEAL); lbl.set_fontweight("bold")
+        lbl.set_color(BLUE_D); lbl.set_fontweight("bold")
 axE.set_xlabel("Normalised cortisol receiving strength (Hormone Cell Atlas)", fontsize=6.2)
 axE.set_title("e   Top HPA-axis and mood target cell types (Pituitary, Hypothalamus, Cerebral cortex)",
               loc="left", fontsize=7.3, fontweight="bold", color=NAVY, pad=7)
 axE.legend(handles=[
-    Line2D([], [], marker="s", color="none", markerfacecolor=AMBER, markeredgecolor=NAVY, markersize=4.8, label="Pituitary (HPA feedback)"),
-    Line2D([], [], marker="s", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.8, label="Hypothalamus (neurons)"),
-    Line2D([], [], marker="s", color="none", markerfacecolor=BLUE, markeredgecolor=NAVY, markersize=4.8, label="Cerebral cortex (neurons)"),
+    Line2D([], [], marker="s", color="none", markerfacecolor=PLUM, markeredgecolor=NAVY, markersize=4.8, label="Pituitary (HPA feedback)"),
+    Line2D([], [], marker="s", color="none", markerfacecolor=BLUE, markeredgecolor=NAVY, markersize=4.8, label="Hypothalamus (neurons)"),
+    Line2D([], [], marker="s", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY, markersize=4.8, label="Cerebral cortex (neurons)"),
 ], loc="lower right", frameon=False, fontsize=5.5)
 
 save_standalone_and_a4(fig, OUT_DIR, "suppl_fig8_hormone2phenotype_cortisol")

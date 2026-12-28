@@ -63,25 +63,26 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY   = "#1E293B"
-SLATE  = "#475569"
-MUTED  = "#64748B"
-GREY   = "#CBD5E1"
-LIGHT  = "#E2E8F0"
-BAND   = "#F8FAFC"
-RED    = "#C83E4D"
-ROSE   = "#EBA0A8"
-BLUE   = "#2B5C8F"
-TEAL   = "#2E7D6B"
-PLUM   = "#7E57A0"
-AMBER  = "#D97724"
+NAVY   = "#18181B"
+SLATE  = "#4B5563"
+MUTED  = "#88898A"
+GREY   = "#CFCFD0"
+LIGHT  = "#E5E7EB"
+BAND   = "#F5F6F7"
+RED    = "#DC262F"
+ROSE   = "#F6B4B8"
+BLUE   = "#16A9E8"
+BLUE_D = "#0277BD"
+TEAL   = "#16A9E8"
+PLUM   = "#7C3AED"
+AMBER  = "#7C3AED"
 MINUS  = "\u2212"
 
 TISSUE_COL = {
     "AdrenalGland": RED,
-    "Hypothalamus": TEAL,
+    "Hypothalamus": BLUE,
     "Ovary": PLUM,
-    "Breast": BLUE,
+    "Breast": MUTED,
 }
 TISSUE_LABEL = {
     "AdrenalGland": "Adrenal gland",
@@ -116,7 +117,7 @@ CURATED_PATHWAY = {
     "rs67501351":  (2, "Sleep / arousal / RLS",    "Habenular arousal GPCR"),
     "rs429358":    (2, "Sleep / arousal / RLS",    "Sleep fragm. / lipid"),
 }
-MOD_COLS = {0: RED, 1: AMBER, 2: TEAL}
+MOD_COLS = {0: RED, 1: PLUM, 2: BLUE_D}
 MOD_NAMES = {
     0: "Endocrine /\nHPA\u2013HPG (n=6)",
     1: "Steroid &\nandrogen (n=7)",
@@ -292,12 +293,12 @@ k_zg = int(t_test["cell_type"].str.startswith("adrenal_cortex_zona_glomerulosa")
 
 # Draw Testosterone stacked zone bar at y=1.0
 left_t = 0.0
-for kz, zc, zlab in [(k_zr, "#9B2226", "ZR"), (k_zf, RED, "ZF"), (k_zg, "#E5989B", "ZG")]:
+for kz, zc, zlab in [(k_zr, "#991B1B", "ZR"), (k_zf, RED, "ZF"), (k_zg, "#F6B4B8", "ZG")]:
     w = 100.0 * kz / n_t
     axA1.barh(1.0, w, left=left_t, height=0.54, color=zc, edgecolor="white", lw=0.6, zorder=2)
     if w >= 6.0:
         axA1.text(left_t + w / 2.0, 1.0, f"{zlab}\n{kz}", va="center", ha="center",
-                  fontsize=4.7, fontweight="bold", color="white" if zc != "#E5989B" else NAVY, linespacing=1.0)
+                  fontsize=4.7, fontweight="bold", color="white" if zc != "#F6B4B8" else NAVY, linespacing=1.0)
     left_t += w
 # Clean outer frame around the stacked testosterone bar
 axA1.barh(1.0, left_t, height=0.54, facecolor="none", edgecolor=NAVY, lw=0.55, zorder=3)
@@ -341,9 +342,9 @@ LIN_ORDER = ["Adrenal cortex", "Adrenal (other)", "Hypothalamus", "Ovary", "Brea
 LIN_COLS  = {
     "Adrenal cortex": RED,
     "Adrenal (other)": ROSE,
-    "Hypothalamus": TEAL,
+    "Hypothalamus": BLUE,
     "Ovary": PLUM,
-    "Breast": BLUE,
+    "Breast": MUTED,
 }
 
 se_sub = cur[cur["mod_id"].isin([0, 1])]
@@ -415,11 +416,11 @@ for idx in range(len(b_df) - 1, -1, -1):
     y_cur += 1.0
 ys_B = np.array(ys_B[::-1])
 
-# Subtle warm highlight band behind VDR (top row, #1 AG2 hit & druggable target)
+# Subtle pale rose highlight band behind VDR (top row, #1 AG2 hit & druggable target)
 vdr_idx = np.where(b_df["nominated_gene"].values == "VDR")[0]
 if len(vdr_idx) > 0:
     yv = ys_B[vdr_idx[0]]
-    axB.axhspan(yv - 0.45, yv + 0.45, facecolor="#FEF3C7", alpha=0.72, edgecolor="#F59E0B", lw=0.65, zorder=0)
+    axB.axhspan(yv - 0.45, yv + 0.45, facecolor="#FDE8E9", alpha=0.85, edgecolor=RED, lw=0.65, zorder=0)
 
 # Subtle shaded band behind Module 1 (Steroid) for visual grouping
 m1_idx = np.where(b_df["mod_id"].values == 1)[0]
@@ -440,15 +441,15 @@ for i, r in b_df.iterrows():
     is_vdr = (r["nominated_gene"] == "VDR")
     mk = "*" if is_vdr else ("D" if is_ins else "o")
     sz = 56 if is_vdr else (25 if is_ins else 29)
-    col = "#B45309" if is_vdr else TISSUE_COL[r["tissue"]]
+    col = RED if is_vdr else TISSUE_COL[r["tissue"]]
     axB.scatter(r["raw_score"], yi, marker=mk, s=sz, facecolor=col, edgecolor=NAVY, lw=0.6, zorder=3)
     ct_lbl = PRETTY_CT.get(r["cell_type"], r["cell_type"])
     x = r["raw_score"]
     if is_vdr:
         axB.text(x - 0.09, yi, "ZF (top target)", va="center", ha="right",
-                 fontsize=5.5, color="#B45309", fontweight="bold")
+                 fontsize=5.5, color=RED, fontweight="bold")
         axB.text(0.08, yi, "\u2191VDR \u2192 \u2191T (active \u226550 y)", va="center", ha="left",
-                 fontsize=5.15, color="#B45309", fontweight="bold")
+                 fontsize=5.15, color=RED, fontweight="bold")
     else:
         if r["nominated_gene"] == "APOE":
             axB.text(0.075, yi, ct_lbl, va="center", ha="left", fontsize=5.4, color=SLATE)
@@ -462,9 +463,9 @@ ylabels_B = [f"$\\it{{{r.nominated_gene}}}$  {r.rsid}" for _, r in b_df.iterrows
 axB.set_yticks(ys_B, ylabels_B, fontsize=5.85)
 for lbl, (_, r) in zip(axB.get_yticklabels(), b_df.iterrows()):
     if r["nominated_gene"] == "VDR":
-        lbl.set_color("#B45309"); lbl.set_fontweight("bold")
+        lbl.set_color(RED); lbl.set_fontweight("bold")
     elif r["grp"] == "insomnia":
-        lbl.set_color(TEAL); lbl.set_fontweight("bold")
+        lbl.set_color(BLUE_D); lbl.set_fontweight("bold")
     elif r["nominated_gene"] == "OPRL1":
         lbl.set_color(PLUM); lbl.set_fontweight("bold")
     else:
@@ -490,7 +491,7 @@ legB_h = [
     Line2D([], [], marker="o", color="none", markerfacecolor="white", markeredgecolor=NAVY,
            markeredgewidth=0.65, markersize=4.6, label="Testosterone GWAS (n=14; purple = OPRL1)"),
     Line2D([], [], marker="D", color="none", markerfacecolor="white", markeredgecolor=NAVY,
-           markeredgewidth=0.65, markersize=4.2, label="Insomnia GWAS (n=6; teal label)"),
+           markeredgewidth=0.65, markersize=4.2, label="Insomnia GWAS (n=6; blue label)"),
 ]
 axB.legend(handles=legB_h, loc="lower left", frameon=True, facecolor="white",
            edgecolor=LIGHT, framealpha=0.96, fontsize=5.15, handletextpad=0.25,
@@ -504,7 +505,7 @@ mat = (ccn[ccn["rsid"].isin(keep["rsid"])]
        .pivot_table(index="rsid", columns=["tissue", "cell_type"], values="z_across_celltypes")
        .loc[keep["rsid"], BIO_COL_ORDER])
 
-cmap_z = LinearSegmentedColormap.from_list("div_pub", ["#2B5C8F", "#8EB3D6", "#F7F8FA", "#E8989F", "#C83E4D"])
+cmap_z = LinearSegmentedColormap.from_list("div_pub", ["#0277BD", "#74CDF4", "#FFFFFF", "#F49398", "#DC262F"])
 im = axC.imshow(mat.values, cmap=cmap_z, vmin=-4.0, vmax=4.0, aspect="auto", interpolation="none")
 
 # Highlight each variant's top cell type with crisp open circle
@@ -523,17 +524,18 @@ axC.add_patch(Rectangle((-0.48, -0.48), 3.96, n_se_rows - 0.04, facecolor="none"
                         edgecolor=NAVY, lw=0.85, ls="--", zorder=5))
 # 2. Hypothalamus glia/neurons (cols 9..21) across Sleep/RLS rows (13..19)
 axC.add_patch(Rectangle((8.52, n_se_rows - 0.48), 12.96, n_m2 - 0.04, facecolor="none",
-                        edgecolor=TEAL, lw=0.85, ls="--", zorder=5))
+                        edgecolor=BLUE_D, lw=0.85, ls="--", zorder=5))
 
 # Tissue header ribbons and clean vertical white separators
 tissues_col = [t for t, _ in BIO_COL_ORDER]
+TISSUE_TEXT_COL = {"AdrenalGland": RED, "Hypothalamus": BLUE_D, "Ovary": PLUM, "Breast": SLATE}
 for t in ("AdrenalGland", "Hypothalamus", "Ovary", "Breast"):
     idxs = [i for i, x in enumerate(tissues_col) if x == t]
     x0, width = idxs[0] - 0.5, len(idxs)
     axC.add_patch(Rectangle((x0, -1.45), width, 0.72, facecolor=TISSUE_COL[t],
                             edgecolor="white", lw=0.6, clip_on=False))
     axC.text(np.mean(idxs), -1.68, TISSUE_LABEL[t], ha="center", va="bottom",
-             fontsize=6.5, fontweight="bold", color=TISSUE_COL[t])
+             fontsize=6.5, fontweight="bold", color=TISSUE_TEXT_COL[t])
     if idxs[0] > 0:
         axC.axvline(x0, color="white", lw=1.8, zorder=4)
 
@@ -552,7 +554,7 @@ for lbl, (t, ct) in zip(axC.get_xticklabels(), BIO_COL_ORDER):
     if ct.startswith("adrenal_cortex"):
         lbl.set_color(RED); lbl.set_fontweight("bold")
     elif t == "Hypothalamus" and ct in ("microglia", "oligodendrocyte_precursor_cell"):
-        lbl.set_color(TEAL); lbl.set_fontweight("bold")
+        lbl.set_color(BLUE_D); lbl.set_fontweight("bold")
     else:
         lbl.set_color(NAVY)
 
@@ -562,7 +564,7 @@ axC.set_yticklabels([f"$\\it{{{r.nominated_gene}}}$  ({r.role})" for _, r in kee
                     fontsize=5.75)
 for lbl, (_, r) in zip(axC.get_yticklabels(), keep.iterrows()):
     if r["grp"] == "insomnia":
-        lbl.set_color(TEAL)
+        lbl.set_color(BLUE_D)
     elif r["nominated_gene"] == "OPRL1":
         lbl.set_color(PLUM)
     else:
@@ -601,7 +603,7 @@ fig.text(0.913, 0.440, "\u25cb Top cell type\n   (max |LFC|)", fontsize=5.4,
          color=NAVY, ha="left", va="bottom", linespacing=1.2)
 
 # ---- Bold panel letters (clean, zero grey footnotes or banner!) -------------
-for tag, (xf, yf) in [("A", (0.015, 0.985)), ("B", (0.405, 0.985)), ("C", (0.015, 0.548))]:
+for tag, (xf, yf) in [("a", (0.015, 0.985)), ("b", (0.405, 0.985)), ("c", (0.015, 0.548))]:
     fig.text(xf, yf, tag, fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
 
 save_standalone_and_a4(fig, OUT_DIR, "fig7_alphagenome_remade")

@@ -48,20 +48,21 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY   = "#1E293B"
-SLATE  = "#475569"
-MUTED  = "#64748B"
-GREY   = "#CBD5E1"
-LIGHT  = "#E2E8F0"
-RED    = "#C83E4D"
-CORAL  = "#E07A5F"
-AMBER  = "#D97724"
-BLUE   = "#2B5C8F"
-TEAL   = "#2E7D6B"
-MINT   = "#7BB8A8"
-PLUM   = "#7E57A0"
-LAV    = "#C5B2D6"
-ROSE_P = "#B36A9E"
+NAVY   = "#18181B"
+SLATE  = "#4B5563"
+MUTED  = "#88898A"
+GREY   = "#CFCFD0"
+LIGHT  = "#E5E7EB"
+RED    = "#DC262F"
+CORAL  = "#EE6B72"
+AMBER  = "#F6B4B8"
+BLUE   = "#16A9E8"
+BLUE_D = "#0277BD"
+TEAL   = "#16A9E8"
+MINT   = "#8ED8F8"
+PLUM   = "#7C3AED"
+LAV    = "#DDD6FE"
+ROSE_P = "#A78BFA"
 MINUS  = "\u2212"
 
 
@@ -104,8 +105,8 @@ def draw_female_organ_schematic(ax):
 
     cx = 0.41
 
-    ax.add_patch(Ellipse((cx, 0.845), width=0.22, height=0.20, facecolor="#F1F5F9",
-                         edgecolor="#94A3B8", lw=0.9, zorder=1))
+    ax.add_patch(Ellipse((cx, 0.845), width=0.22, height=0.20, facecolor="#F3F4F6",
+                         edgecolor="#9CA3AF", lw=0.9, zorder=1))
 
     verts = [
         (cx - 0.052, 0.758),
@@ -141,23 +142,23 @@ def draw_female_organ_schematic(ax):
         Path.CURVE4, Path.CURVE4, Path.CURVE4,
         Path.CLOSEPOLY,
     ]
-    ax.add_patch(PathPatch(Path(verts, codes), facecolor="#F1F5F9",
-                           edgecolor="#94A3B8", lw=0.9, zorder=1))
+    ax.add_patch(PathPatch(Path(verts, codes), facecolor="#F3F4F6",
+                           edgecolor="#9CA3AF", lw=0.9, zorder=1))
 
-    # Brain + Hypothalamus (TEAL)
-    ax.add_patch(Ellipse((cx - 0.032, 0.870), 0.095, 0.090, facecolor="#D1EAE4",
-                         edgecolor=TEAL, lw=0.65, zorder=2))
-    ax.add_patch(Ellipse((cx + 0.032, 0.870), 0.095, 0.090, facecolor="#D1EAE4",
-                         edgecolor=TEAL, lw=0.65, zorder=2))
-    ax.add_patch(Circle((cx, 0.838), 0.036, facecolor=TEAL, edgecolor="white", lw=0.7, alpha=0.30, zorder=3))
-    ax.add_patch(Circle((cx, 0.838), 0.020, facecolor=TEAL, edgecolor=NAVY, lw=0.6, zorder=4))
+    # Brain + Hypothalamus (BLUE)
+    ax.add_patch(Ellipse((cx - 0.032, 0.870), 0.095, 0.090, facecolor="#D6F0FC",
+                         edgecolor=BLUE, lw=0.65, zorder=2))
+    ax.add_patch(Ellipse((cx + 0.032, 0.870), 0.095, 0.090, facecolor="#D6F0FC",
+                         edgecolor=BLUE, lw=0.65, zorder=2))
+    ax.add_patch(Circle((cx, 0.838), 0.036, facecolor=BLUE, edgecolor="white", lw=0.7, alpha=0.30, zorder=3))
+    ax.add_patch(Circle((cx, 0.838), 0.020, facecolor=BLUE, edgecolor=NAVY, lw=0.6, zorder=4))
 
     # Adrenal glands atop kidneys (RED)
     for sgn in (-1, 1):
         kx = cx + sgn * 0.068
         ky = 0.395
         ax.add_patch(Ellipse((kx, ky), 0.056, 0.078, angle=sgn * 12,
-                             facecolor="#E2E8F0", edgecolor="#94A3B8", lw=0.55, zorder=2))
+                             facecolor="#E5E7EB", edgecolor="#9CA3AF", lw=0.55, zorder=2))
         tri = Path([
             (kx - 0.028, ky + 0.028),
             (kx + sgn * 0.004, ky + 0.068),
@@ -193,7 +194,7 @@ def draw_female_organ_schematic(ax):
             color=NAVY, linespacing=1.15)
 
     callouts = [
-        ((cx + 0.024, 0.838), (0.635, 0.860), "Hypothalamus", "AR+ sleep neurons",  TEAL),
+        ((cx + 0.024, 0.838), (0.635, 0.860), "Hypothalamus", "AR+ sleep neurons",  BLUE_D),
         ((cx + 0.094, 0.442), (0.635, 0.455), "Adrenal",      "Cortical androgens", RED),
         ((cx + 0.118, 0.195), (0.635, 0.190), "Ovary",        "De novo synthesis",  PLUM),
     ]
@@ -301,8 +302,8 @@ for axU, t_key, title, sub_txt, accent, groups in [
         ("Granulosa",     {"granulosa_cell"}, ROSE_P, 1.4, 3),
         ("Theca stroma",  {"theca_stroma_cell"}, LAV, 0.85, 2),
     ]),
-    (axU_hy, "Hypothalamus", "Hypothalamus", "182.4k nuclei (n=5)", TEAL, [
-        ("AR+ sleep neurons", SLEEP_NEURONS, TEAL, 1.4, 4),
+    (axU_hy, "Hypothalamus", "Hypothalamus", "182.4k nuclei (n=5)", BLUE_D, [
+        ("AR+ sleep neurons", SLEEP_NEURONS, BLUE, 1.4, 4),
         ("Microglia & OPC",   {"microglia", "oligodendrocyte_precursor_cell"}, MINT, 1.25, 3),
     ]),
 ]:
@@ -370,7 +371,7 @@ for xi, g in enumerate(GENES_OV):
     beta_lmm = float(lr["beta_ge50_vs_lt50"])
     p_lmm = float(lr["p_value"])
 
-    for grp_df, xoff, col in [(lt, -0.18, TEAL), (ge, +0.18, RED)]:
+    for grp_df, xoff, col in [(lt, -0.18, MUTED), (ge, +0.18, RED)]:
         vals = grp_df["mean_expr"].values
         med = np.median(vals)
         q25, q75 = np.percentile(vals, [25, 75])
@@ -398,7 +399,7 @@ axB.set_title("Ovary theca interna: de novo collapse (n = 12)",
               fontsize=7.3, fontweight="bold", color=PLUM, loc="left", pad=7)
 
 legB_h = [
-    Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
+    Line2D([], [], marker="o", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY,
            markeredgewidth=0.5, markersize=4.4, label="<50 y (Guahmich, n=4)"),
     Line2D([], [], marker="^", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
            markeredgewidth=0.5, markersize=4.4, label="\u226550 y (Lengyel, n=3)"),
@@ -417,7 +418,7 @@ GENES_C = ["STAR", "CYP11A1", "CYP17A1", "CYB5A", "HSD3B2", "SULT2A1"]
 ROLES_C = ["Chol.\nimport", "Side-\nchain", "17\u03b1-OH", "Cofactor", "3\u03b2-HSD", "DHEA-S\nsulfation"]
 ASSAY_SHAPES = {"snRNA": "o", "scRNA": "s"}
 
-axC.axvspan(4.52, 5.52, facecolor="#FEF2F2", edgecolor="none", zorder=0)
+axC.axvspan(4.52, 5.52, facecolor="#FDF2F3", edgecolor="none", zorder=0)
 axC.axvline(4.52, color=GREY, lw=0.85, ls="--", zorder=1)
 
 rng_c = np.random.default_rng(77)
@@ -429,7 +430,7 @@ for xi, g in enumerate(GENES_C):
     beta_b = float(lr_b["beta"])
     p_b    = float(lr_b["p_value"])
 
-    for grp_df, xoff, col in [(lt, -0.18, TEAL), (ge, +0.18, RED)]:
+    for grp_df, xoff, col in [(lt, -0.18, MUTED), (ge, +0.18, RED)]:
         vals = grp_df["mean_expr"].values
         med = np.median(vals)
         q25, q75 = np.percentile(vals, [25, 75])
@@ -463,7 +464,7 @@ axC.set_title("Adrenal ZR: de novo preserved, $\\it{SULT2A1}$ declines (n = 11)"
               fontsize=7.1, fontweight="bold", color=RED, loc="left", pad=7)
 
 legC_h = [
-    Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
+    Line2D([], [], marker="o", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY,
            markeredgewidth=0.5, markersize=4.4, label="<50 y (n=5)"),
     Line2D([], [], marker="o", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
            markeredgewidth=0.5, markersize=4.4, label="\u226550 y (n=6)"),
@@ -480,14 +481,14 @@ axC.legend(handles=legC_h, loc="upper left", bbox_to_anchor=(-0.06, -0.18),
 # PANEL D (Row 3): Top AR-expressing NEURONAL subtypes (Hypothalamus & Cortex)
 # =============================================================================
 yD = np.arange(len(brain_sub))
-bar_cols = [TEAL if t == "Hypothalamus" else BLUE for t in brain_sub["tissue"]]
-axD.grid(axis="x", color="#F1F5F9", lw=0.5, zorder=0)
+bar_cols = [BLUE if t == "Hypothalamus" else MUTED for t in brain_sub["tissue"]]
+axD.grid(axis="x", color="#F3F4F6", lw=0.5, zorder=0)
 axD.barh(yD, brain_sub["Strength"], height=0.68, color=bar_cols, edgecolor=NAVY,
-         lw=0.45, alpha=0.92, zorder=2)
+         lw=0.45, alpha=0.94, zorder=2)
 
 for i, r in brain_sub.iterrows():
     if i >= len(brain_sub) - 4:
-        col_txt = TEAL if r["tissue"] == "Hypothalamus" else BLUE
+        col_txt = BLUE_D if r["tissue"] == "Hypothalamus" else SLATE
         axD.text(r["Strength"] + 0.015, i, f"{r['Strength']:.2f}", va="center", ha="left",
                  fontsize=5.4, fontweight="bold", color=col_txt)
 
@@ -495,7 +496,7 @@ labels_D = [clean_brain_neuron(r["tissue"], r["Celltype_unique"]) for _, r in br
 axD.set_yticks(yD, labels_D, fontsize=5.4)
 for lbl, t in zip(axD.get_yticklabels(), brain_sub["tissue"]):
     if t == "Hypothalamus":
-        lbl.set_color(TEAL); lbl.set_fontweight("bold")
+        lbl.set_color(BLUE_D); lbl.set_fontweight("bold")
     else:
         lbl.set_color(NAVY)
 
@@ -507,17 +508,17 @@ axD.set_title("Top $\\it{AR}$-expressing neuronal subtypes in female hypothalamu
               fontsize=7.3, fontweight="bold", color=NAVY, loc="left", pad=5)
 
 legD_h = [
-    Line2D([], [], marker="s", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
-           markeredgewidth=0.45, markersize=5.0, label="Hypothalamus (neurons)"),
     Line2D([], [], marker="s", color="none", markerfacecolor=BLUE, markeredgecolor=NAVY,
+           markeredgewidth=0.45, markersize=5.0, label="Hypothalamus (neurons)"),
+    Line2D([], [], marker="s", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY,
            markeredgewidth=0.45, markersize=5.0, label="Cerebral cortex (neurons)"),
 ]
 axD.legend(handles=legD_h, loc="lower right", frameon=True, facecolor="white",
            edgecolor=LIGHT, framealpha=0.95, fontsize=5.8, handletextpad=0.3, borderpad=0.35)
 
-# ---- Bold panel letters (clean, zero grey comments!) ------------------------
-for tag, (xf, yf) in [("A", (0.015, 0.978)), ("B", (0.015, 0.692)),
-                      ("C", (0.498, 0.692)), ("D", (0.015, 0.365))]:
+# ---- Bold panel letters (clean lowercase Nature/PMC11586400 style) ----------
+for tag, (xf, yf) in [("a", (0.015, 0.978)), ("b", (0.015, 0.692)),
+                      ("c", (0.498, 0.692)), ("d", (0.015, 0.365))]:
     fig.text(xf, yf, tag, fontsize=11.2, fontweight="bold", color=NAVY, va="top", ha="left")
 
 save_standalone_and_a4(fig, OUT_DIR, "fig6_single_cell_remade")

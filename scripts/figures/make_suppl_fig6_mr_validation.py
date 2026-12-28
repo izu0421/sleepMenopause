@@ -57,18 +57,18 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY  = "#1E293B"
-SLATE = "#475569"
-GREY  = "#CBD5E1"
-LIGHT = "#E2E8F0"
+NAVY  = "#18181B"
+SLATE = "#4B5563"
+GREY  = "#CFCFD0"
+LIGHT = "#E5E7EB"
 MINUS = "\u2212"
 
 COL = {
-    "BioT":   "#C83E4D",
-    "TotalT": "#2B5C8F",
-    "SHBG":   "#2E7D6B",
-    "BMI":    "#D97724",
-    "Null":   "#64748B",
+    "BioT":   "#DC262F",
+    "TotalT": "#16A9E8",
+    "SHBG":   "#7C3AED",
+    "BMI":    "#88898A",
+    "Null":   "#88898A",
 }
 
 
@@ -283,8 +283,8 @@ def main():
     ax_f.set_title("Leave-one-out (BioT \u2192 FinnGen R13 insomnia)", fontsize=6.6, pad=5)
     clean_ax(ax_f)
 
-    for tag, (xf, yf) in [("A", (0.012, 0.985)), ("B", (0.556, 0.985)),
-                          ("C", (0.012, 0.480)), ("D", (0.556, 0.480))]:
+    for tag, (xf, yf) in [("a", (0.012, 0.985)), ("b", (0.556, 0.985)),
+                          ("c", (0.012, 0.480)), ("d", (0.556, 0.480))]:
         fig.text(xf, yf, tag, fontsize=11.0, fontweight="bold", color=NAVY, va="top", ha="left")
 
     save_standalone_and_a4(fig, OUT_DIR, "fig_mr_validation_audit")

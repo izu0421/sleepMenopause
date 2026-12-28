@@ -370,7 +370,7 @@ def run_stage3_alphagenome(tables_dir: Path) -> Dict[str, object]:
 def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
     print("\n[4/4] Rendering reproduced publication figures (PDF + PNG)...")
     plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Arial", "DejaVu Sans"], "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42})
-    RED, TEAL, BLUE, NAVY, SLATE, AMBER = "#C83E4D", "#1E7A66", "#2B5C8F", "#111827", "#64748B", "#D97724"
+    RED, BLUE, PURPLE, GREY, NAVY, SLATE = "#DC262F", "#16A9E8", "#7C3AED", "#88898A", "#18181B", "#4B5563"
     saved = []
 
     # Figure 5 (Reproduced FinnGen R13 MR Forest on OR scale + Scatter)
@@ -390,11 +390,11 @@ def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
         ("Total T — MVMR (+SHBG)",               _m("TotalT + SHBG", "TotalT"),               True),
         ("SHBG — MVMR (+Total T)",               _m("TotalT + SHBG", "SHBG"),                 True),
     ]
-    axL.axvline(1.0, color=SLATE, ls="--", lw=0.8)
+    axL.axvline(1.0, color=GREY, ls="--", lw=0.8)
     for i, (lbl, r, is_mv) in enumerate(rows):
         y = len(rows) - 1 - i
         sig = r["pval"] < 0.05
-        col = (RED if r["OR"] < 1.0 else TEAL) if sig else "white"
+        col = (RED if r["OR"] < 1.0 else BLUE) if sig else "white"
         axL.hlines(y, r["OR_lo"], r["OR_hi"], color=NAVY, lw=1.1 if i == 0 else 0.9)
         axL.scatter(r["OR"], y, marker="D" if is_mv else "s", s=34 if i == 0 else 26, facecolor=col, edgecolor=NAVY, lw=0.7, zorder=3)
     axL.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]], fontsize=7.6)
@@ -402,13 +402,13 @@ def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
     axL.set_title("a   Live two-sample & multivariable MR (FinnGen R13)", loc="left", fontsize=9.3, fontweight="bold", color=NAVY)
 
     bf = mr["bio_fg"]
-    axR.axhline(0, color="#CBD5E1", lw=0.8)
-    axR.errorbar(bf["beta_exp"], bf["beta_out"], xerr=bf["se_exp"], yerr=bf["se_out"], fmt="o", ms=3, color=SLATE, ecolor="#CBD5E1", elinewidth=0.5, alpha=0.8)
+    axR.axhline(0, color="#CFCFD0", lw=0.8)
+    axR.errorbar(bf["beta_exp"], bf["beta_out"], xerr=bf["se_exp"], yerr=bf["se_out"], fmt="o", ms=2.8, color="#222222", ecolor="#CFCFD0", elinewidth=0.5, alpha=0.82)
     xs = np.linspace(0, bf["beta_exp"].max() * 1.05, 60)
     u_bio = mr["univ"][mr["univ"]["exposure"] == "Bioavailable T (F)"]
-    for m_nm, col, ls in [("IVW", RED, "-"), ("Weighted median", BLUE, "--"), ("MR-Egger", TEAL, ":")]:
+    for m_nm, col, ls in [("IVW", RED, "-"), ("Weighted median", BLUE, "--"), ("MR-Egger", PURPLE, ":")]:
         rm = u_bio[u_bio["method"] == m_nm].iloc[0]
-        axR.plot(xs, rm["beta"] * xs, color=col, ls=ls, lw=1.5, label=f"{m_nm} (OR={rm['OR']:.3f}, P={rm['pval']:.3g})")
+        axR.plot(xs, rm["beta"] * xs, color=col, ls=ls, lw=1.6, label=f"{m_nm} (OR={rm['OR']:.3f}, P={rm['pval']:.3g})")
     axR.set_xlabel("SNP effect on bioavailable testosterone (SD)", fontsize=8.5)
     axR.set_ylabel("SNP effect on FinnGen R13 insomnia (log-OR)", fontsize=8.5)
     axR.set_title(f"b   Bioavailable T -> FinnGen R13 (K = {len(bf)}, r² < 0.01)", loc="left", fontsize=9.3, fontweight="bold", color=NAVY)
@@ -430,20 +430,20 @@ def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
         lm_m = lm.set_index("gene")
         for xi, g in enumerate(genes):
             sg = pb[pb["gene"] == g]
-            for grp_lbl, off, col in [("<50", -0.17, TEAL), (">=50", +0.17, RED)]:
+            for grp_lbl, off, col in [("<50", -0.17, GREY), (">=50", +0.17, RED)]:
                 vals = sg[sg["menopause"] == grp_lbl]["mean_expr"].values
                 if len(vals):
                     ax.scatter(xi + off + rng.uniform(-0.04, 0.04, len(vals)), vals, s=22, fc=col, ec=NAVY, lw=0.5, zorder=3)
                     ax.plot([xi + off - 0.1, xi + off + 0.1], [np.median(vals)] * 2, color=NAVY, lw=1.6, zorder=4)
             pv = lm_m.loc[g, "p_adj"] if "Ovary" in title else lm_m.loc[g, "p_value"]
             st = "***" if pv < 1e-3 else ("**" if pv < 0.01 else ("*" if pv < 0.05 else "ns"))
-            ax.text(xi, sg["mean_expr"].max() + 0.15, st, ha="center", va="bottom", fontsize=8, fontweight="bold", color=RED if st != "ns" else SLATE)
+            ax.text(xi, sg["mean_expr"].max() + 0.15, st, ha="center", va="bottom", fontsize=8, fontweight="bold", color=RED if st != "ns" else GREY)
         ax.set_xticks(range(len(genes)), genes, fontsize=8)
         ax.set_ylabel("Donor mean expression", fontsize=8.5)
         ax.set_title(title, loc="left", fontsize=9.2, fontweight="bold", color=NAVY)
     bt = sc["brain_top"].head(10).iloc[::-1]
     lbls = [s.split("____")[-1].replace("neuron_excitatory_", "Exc. ").replace("neuron_inhibitory_", "Inh. ").replace("_", " ")[:34] for s in bt["Celltype_unique"]]
-    cols = [TEAL if t == "Hypothalamus" else BLUE for t in bt["tissue"]]
+    cols = [BLUE if t == "Hypothalamus" else GREY for t in bt["tissue"]]
     axes[2].barh(range(len(bt)), bt["Strength"], color=cols, edgecolor=NAVY, lw=0.6)
     axes[2].set_yticks(range(len(bt)), lbls, fontsize=7.0)
     axes[2].set_xlabel("Normalised AR receiving strength", fontsize=8.5)
@@ -457,11 +457,11 @@ def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
 
     # Figure 7 (Reproduced AlphaGenome 2 Enrichment + Top Targets)
     fig, (axA, axB) = plt.subplots(1, 2, figsize=(10.2, 4.2), facecolor="white", gridspec_kw={"width_ratios": [0.7, 1.3]})
-    axA.bar(["Testosterone\nGWAS", "Insomnia\nGWAS"], [100 * ag["t_adr"] / ag["t_n"], 100 * ag["i_adr"] / ag["i_n"]], color=[RED, BLUE], edgecolor=NAVY, lw=0.8, width=0.52)
+    axA.bar(["Testosterone\nGWAS", "Insomnia\nGWAS"], [100 * ag["t_adr"] / ag["t_n"], 100 * ag["i_adr"] / ag["i_n"]], color=[RED, GREY], edgecolor=NAVY, lw=0.8, width=0.52)
     axA.set_ylabel("Variants peaking in adrenal cortex (%)", fontsize=8.5)
     axA.set_title(f"a   Adrenal enrichment (OR={ag['or']:.1f}, P={ag['p']:.3f})", loc="left", fontsize=9.2, fontweight="bold", color=NAVY)
     top_ag = ag["peaks"].head(14).iloc[::-1]
-    c_ag = [AMBER if g == "VDR" else (RED if t == "AdrenalGland" else TEAL) for g, t in zip(top_ag["nominated_gene"], top_ag["tissue"])]
+    c_ag = [RED if t == "AdrenalGland" else (BLUE if t == "Hypothalamus" else (PURPLE if t == "Ovary" else GREY)) for g, t in zip(top_ag["nominated_gene"], top_ag["tissue"])]
     axB.barh(range(len(top_ag)), top_ag["raw_score"], color=c_ag, edgecolor=NAVY, lw=0.6)
     axB.axvline(0, color=NAVY, lw=0.7)
     axB.set_yticks(range(len(top_ag)), [f"{r['nominated_gene']} ({r['rsid']})" for _, r in top_ag.iterrows()], fontsize=7.5)

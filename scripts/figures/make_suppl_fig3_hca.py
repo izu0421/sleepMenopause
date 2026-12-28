@@ -48,16 +48,17 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY  = "#1E293B"
-SLATE = "#475569"
-MUTED = "#64748B"
-GREY  = "#CBD5E1"
-LIGHT = "#E2E8F0"
-RED   = "#C83E4D"
-BLUE  = "#2B5C8F"
-TEAL  = "#2E7D6B"
-PLUM  = "#7E57A0"
-AMBER = "#D97724"
+NAVY  = "#18181B"
+SLATE = "#4B5563"
+MUTED = "#88898A"
+GREY  = "#CFCFD0"
+LIGHT = "#E5E7EB"
+RED   = "#DC262F"
+BLUE  = "#16A9E8"
+BLUE_D = "#0277BD"
+TEAL  = "#16A9E8"
+PLUM  = "#7C3AED"
+AMBER = "#DC262F"
 
 TISSUE_CLEAN = {
     "AdrenalGland": "Adrenal",
@@ -227,7 +228,7 @@ sub_hpc = hpc[hpc["key"].isin(col_keys)].copy()
 xmap = {k: i for i, k in enumerate(col_keys)}
 ymap = {h: i for i, h in enumerate(HORMONE_ORDER)}
 
-cmap_hpc = LinearSegmentedColormap.from_list("hpc_rose", ["#FDE8D7", "#E67E66", "#C83E4D", "#6C1D45", "#2B1033"])
+cmap_hpc = LinearSegmentedColormap.from_list("hpc_rose", ["#FDE8E9", "#F48A90", "#DC262F", "#991B1B", "#4C0519"])
 
 n_multi = len(multi_keys)
 axA.axvline(n_multi - 0.5, color=NAVY, lw=0.8, ls="--", zorder=1)
@@ -309,7 +310,7 @@ CT_ORDER_B = [
 ]
 
 sub_pe = pe.set_index(["tissue", "cell_type", "gene"])
-cmap_expr = LinearSegmentedColormap.from_list("slate_teal_navy", ["#E2E8F0", "#7AA6C2", "#2B5C8F", "#102A43"])
+cmap_expr = LinearSegmentedColormap.from_list("slate_teal_navy", ["#F1F5F9", "#8ED8F8", "#16A9E8", "#0277BD", "#082F49"])
 
 y_pos_B = {}
 y_curr = 0.0
@@ -351,7 +352,7 @@ for (t, ct) in CT_ORDER_B:
 sc_dots = axB.scatter(xs_p, ys_p, s=ss_p, c=cs_p, cmap=cmap_expr,
                       vmin=0.0, vmax=vmax_expr, edgecolor=NAVY, lw=0.35, zorder=3)
 
-T_COLS_B = {"Hypothalamus": TEAL, "Ovary": PLUM, "AdrenalGland": RED, "Breast": BLUE}
+T_COLS_B = {"Hypothalamus": BLUE_D, "Ovary": PLUM, "AdrenalGland": RED, "Breast": MUTED}
 T_SHORT_B = {"Hypothalamus": "Hypothalamus", "Ovary": "Ovary", "AdrenalGland": "Adrenal", "Breast": "Breast"}
 trB = axB.get_yaxis_transform()
 for bi, (t, y0, y1) in enumerate(tissue_blocks_B):
@@ -365,8 +366,8 @@ for bi, (t, y0, y1) in enumerate(tissue_blocks_B):
 
 trBx = axB.get_xaxis_transform()
 for x0, x1, gtitle, gcol in [
-    (0, len(GENES_SYN) - 1, "Androgen synthesis & activation", AMBER),
-    (len(GENES_SYN), len(GENES_SYN), "AR", RED),
+    (0, len(GENES_SYN) - 1, "Androgen synthesis & activation", RED),
+    (len(GENES_SYN), len(GENES_SYN), "AR", BLUE_D),
     (len(GENES_SYN) + 1, len(GENE_ORDER) - 1, "Oestrogen / progest. pathway", PLUM),
 ]:
     axB.plot([x0 - 0.35, x1 + 0.35], [1.018, 1.018], transform=trBx,
@@ -406,7 +407,7 @@ yC = np.arange(len(enr_ord))
 bar_h = 0.34
 
 b1 = axC.barh(yC - bar_h / 2, 100 * enr_ord["frac_sleep_neuron"], height=bar_h,
-              color=TEAL, edgecolor=NAVY, lw=0.45, label="Sleep neurons (Glut+GABA, n=49,591)")
+              color=BLUE, edgecolor=NAVY, lw=0.45, label="Sleep neurons (Glut+GABA, n=49,591)")
 b2 = axC.barh(yC + bar_h / 2, 100 * enr_ord["frac_rest"], height=bar_h,
               color=GREY, edgecolor=NAVY, lw=0.45, label="Rest of hypothalamus (n=132,856)")
 
@@ -443,24 +444,24 @@ t_ymap = {t: i for i, t in enumerate(tissue_order)}
 
 for t in CNS_TISSUES:
     yi = t_ymap[t]
-    axD.axhspan(yi - 0.45, yi + 0.45, facecolor="#ECFDF5" if t == "Hypothalamus" else "#EFF6FF",
+    axD.axhspan(yi - 0.45, yi + 0.45, facecolor="#EAF7FD" if t == "Hypothalamus" else "#F3F4F6",
                 edgecolor="none", zorder=0)
 
 axD.axvline(1.0, color=LIGHT, lw=0.65, ls="--", zorder=1)
-axD.grid(axis="x", color="#F1F5F9", lw=0.45, zorder=0)
+axD.grid(axis="x", color="#F3F4F6", lw=0.45, zorder=0)
 
 for _, r in ar_b.iterrows():
     t = r["tissue"]
     x = r["Strength_max"]
     yi = t_ymap[t]
     if t == "Hypothalamus":
-        col, alpha, ec, sz, z = TEAL, 0.92, NAVY, (18 if x > 0.8 else 9), 4
+        col, alpha, ec, sz, z = BLUE, 0.94, NAVY, (18 if x > 0.8 else 9), 4
     elif t == "CerebralCortex":
-        col, alpha, ec, sz, z = BLUE, 0.88, NAVY, (16 if x > 0.7 else 8), 4
+        col, alpha, ec, sz, z = BLUE_D, 0.90, NAVY, (16 if x > 0.7 else 8), 4
     elif t in ENDO_TISSUES:
-        col, alpha, ec, sz, z = PLUM, 0.78, "none", (14 if x > 1.0 else 7), 3
+        col, alpha, ec, sz, z = PLUM, 0.82, "none", (14 if x > 1.0 else 7), 3
     else:
-        col, alpha, ec, sz, z = "#94A3B8", 0.58, "none", (12 if x > 1.0 else 6), 2
+        col, alpha, ec, sz, z = MUTED, 0.55, "none", (12 if x > 1.0 else 6), 2
     axD.scatter(x, yi, s=sz, facecolor=col, edgecolor=ec, lw=0.4 if ec != "none" else 0,
                 alpha=alpha, zorder=z)
 
@@ -470,8 +471,8 @@ CALLOUTS_D = [
     ("Pituitary", "fibrostellate_stem_cell", "Fibrostellate stem", (4, 0), "left", PLUM),
     ("FallopianTube", "epithelial_cell_nonciliated", "Nonciliated epith.", (4, 0), "left", PLUM),
     ("Ovary", "granulosa_cell", "Granulosa", (4, 0), "left", PLUM),
-    ("Hypothalamus", "posterior_Glutamatergic_neuron", "Posterior Glut neuron", (4, 0), "left", TEAL),
-    ("CerebralCortex", "astrocyte", "Cortical astrocyte", (4, 0), "left", BLUE),
+    ("Hypothalamus", "posterior_Glutamatergic_neuron", "Posterior Glut neuron", (4, 0), "left", BLUE_D),
+    ("CerebralCortex", "astrocyte", "Cortical astrocyte", (4, 0), "left", SLATE),
 ]
 for t, ct, label, (dx, dy), ha, col in CALLOUTS_D:
     sub = ar_b[(ar_b["tissue"] == t) & (ar_b["celltype_level1"] == ct)]
@@ -486,9 +487,9 @@ axD.set_yticks(range(len(tissue_order)))
 axD.set_yticklabels([TISSUE_PRETTY_37.get(t, t) for t in tissue_order], fontsize=5.2)
 for lbl, t in zip(axD.get_yticklabels(), tissue_order):
     if t == "Hypothalamus":
-        lbl.set_color(TEAL); lbl.set_fontweight("bold")
+        lbl.set_color(BLUE_D); lbl.set_fontweight("bold")
     elif t == "CerebralCortex":
-        lbl.set_color(BLUE); lbl.set_fontweight("bold")
+        lbl.set_color(NAVY); lbl.set_fontweight("bold")
     elif t in ENDO_TISSUES:
         lbl.set_color(NAVY)
     else:
@@ -502,13 +503,13 @@ axD.set_title("Pan-tissue $\\it{AR}$ expression across 37 female tissues", fonts
               fontweight="bold", color=NAVY, loc="left", pad=5)
 
 legD_h = [
-    Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
-           markeredgewidth=0.4, markersize=4.2, label="Hypothalamus"),
     Line2D([], [], marker="o", color="none", markerfacecolor=BLUE, markeredgecolor=NAVY,
+           markeredgewidth=0.4, markersize=4.2, label="Hypothalamus"),
+    Line2D([], [], marker="o", color="none", markerfacecolor=BLUE_D, markeredgecolor=NAVY,
            markeredgewidth=0.4, markersize=4.2, label="Cerebral cortex"),
     Line2D([], [], marker="o", color="none", markerfacecolor=PLUM, markeredgecolor="none",
            markersize=4.2, label="Endocrine / reprod."),
-    Line2D([], [], marker="o", color="none", markerfacecolor="#94A3B8", markeredgecolor="none",
+    Line2D([], [], marker="o", color="none", markerfacecolor=MUTED, markeredgecolor="none",
            markersize=4.0, label="Other tissues"),
 ]
 axD.legend(handles=legD_h, loc="lower right", frameon=True, facecolor="white",
@@ -522,7 +523,7 @@ t_labels_E = ["Breast", "Ovary", "Hypothalamus", "Adrenal gland"]
 
 d_young = don_tbl["<50"].values
 d_old   = don_tbl[">=50"].values
-axE1.barh(yE, d_young, height=0.58, color=TEAL, edgecolor=NAVY, lw=0.45, label="Age <50 y")
+axE1.barh(yE, d_young, height=0.58, color=MUTED, edgecolor=NAVY, lw=0.45, label="Age <50 y")
 axE1.barh(yE, d_old, left=d_young, height=0.58, color=RED, edgecolor=NAVY, lw=0.45, label="Age \u226550 y")
 for i, (dy, do) in enumerate(zip(d_young, d_old)):
     tot = int(dy + do)
@@ -543,7 +544,7 @@ for i, (cy, co, ct) in enumerate(zip(c_young, c_old, c_tot)):
     L = np.log10(ct)
     frac_y = cy / ct if ct > 0 else 0
     if frac_y > 0:
-        axE2.barh(i, L * frac_y, height=0.58, color=TEAL, edgecolor=NAVY, lw=0.45)
+        axE2.barh(i, L * frac_y, height=0.58, color=MUTED, edgecolor=NAVY, lw=0.45)
     if frac_y < 1:
         axE2.barh(i, L * (1 - frac_y), left=L * frac_y, height=0.58, color=RED, edgecolor=NAVY, lw=0.45)
     axE2.text(L + 0.14, i, f"{ct:,}", va="center", ha="left", fontsize=5.6, color=NAVY)
@@ -555,10 +556,10 @@ axE2.set_xticklabels(["1", "10$^2$", "10$^4$", "10$^6$"])
 axE2.set_xlabel("Female cells (log$_{10}$; colour = age)", labelpad=2.5)
 axE2.set_title("Female HCA cell count & age share", fontsize=6.9, fontweight="bold", color=NAVY, loc="left", pad=4)
 
-# ---- Bold panel letters (clean, zero grey note or global banner!) -----------
-for tag, (xf, yf) in [("A", (0.018, 0.980)), ("B", (0.018, 0.708)),
-                      ("C", (0.705, 0.696)), ("D", (0.018, 0.362)),
-                      ("E", (0.555, 0.352))]:
+# ---- Bold panel letters (clean lowercase Nature/PMC11586400 style) ----------
+for tag, (xf, yf) in [("a", (0.018, 0.980)), ("b", (0.018, 0.708)),
+                      ("c", (0.705, 0.696)), ("d", (0.018, 0.362)),
+                      ("e", (0.555, 0.352))]:
     fig.text(xf, yf, tag, fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
 
 save_standalone_and_a4(fig, OUT_DIR, "suppl_fig3_hca_remade")

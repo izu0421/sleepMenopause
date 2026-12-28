@@ -51,15 +51,15 @@ plt.rcParams.update({
     "svg.fonttype": "none",
 })
 
-NAVY  = "#1E293B"
-SLATE = "#475569"
-MUTED = "#64748B"
-GREY  = "#CBD5E1"
-LIGHT = "#E2E8F0"
-BAND  = "#F8FAFC"
-RED   = "#C83E4D"
+NAVY  = "#18181B"
+SLATE = "#4B5563"
+MUTED = "#88898A"
+GREY  = "#CFCFD0"
+LIGHT = "#E5E7EB"
+BAND  = "#F5F6F7"
+RED   = "#DC262F"
 RED_TINT  = "#FDF2F3"
-BLUE_TINT = "#F0F5FA"
+BLUE_TINT = "#EAF7FD"
 MINUS = "\u2212"
 
 def fmt_p(p):
@@ -157,7 +157,7 @@ for i, r in fp.iterrows():
     # Soft tinted pill on >=40 ONLY when significantly worse (never on non-significant rows!)
     if sig:
         axB.add_patch(Rectangle((X_GE40 - 0.175, i - 0.34), 0.35, 0.68, transform=trB,
-                                facecolor="#FADADD", edgecolor="none", zorder=1, clip_on=False))
+                                facecolor="#FCDCDF", edgecolor="none", zorder=1, clip_on=False))
         axB.add_patch(Rectangle((X_LT40 - 0.175, i - 0.34), 0.35, 0.68, transform=trB,
                                 facecolor=BLUE_TINT, edgecolor="none", zorder=1, clip_on=False))
 
@@ -201,7 +201,7 @@ leg_h = [
 fig.legend(handles=leg_h, loc="lower left", bbox_to_anchor=(0.025, 0.030),
            ncol=2, frameon=False, fontsize=6.3, handletextpad=0.35, columnspacing=1.0)
 
-fig.text(0.020, 0.960, "A", fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
-fig.text(0.510, 0.960, "B", fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
+fig.text(0.020, 0.960, "a", fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
+fig.text(0.510, 0.960, "b", fontsize=11.5, fontweight="bold", color=NAVY, va="top", ha="left")
 
 save_standalone_and_a4(fig, OUT_DIR, "fig1_age_sleep_remade")
