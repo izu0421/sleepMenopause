@@ -10,7 +10,7 @@ ZERO pre-computed MR or `lmer` result caches are read or reused: every single
 statistical model is computed fresh from scratch on every run into `outputs/`.
 
 Usage:
-    python reproduce_all.py [--out outputs] [--clump-r2 0.01]
+    python reproduce_all.py [--out outputs]
 """
 
 from __future__ import annotations
@@ -107,27 +107,20 @@ def mvmr_ivw_mre(B_exp: np.ndarray, by: np.ndarray, sy: np.ndarray) -> Tuple[np.
     return beta, se, p
 
 
-def run_stage1_mr(tables_dir: Path, clump_r2: float = 0.01) -> Dict[str, pd.DataFrame]:
-    print("\n[1/4] Running LIVE Two-Sample, Multivariable & Reverse MR from cleaned 1000G-EUR SNPs...")
+def run_stage1_mr(tables_dir: Path) -> Dict[str, pd.DataFrame]:
+    print("\n[1/4] Running LIVE Two-Sample, Multivariable & Reverse MR (UKB female -> FinnGen R13, r2 < 0.01)...")
     mr_dir = DATA_DIR / "mr_snps"
-    r2_tag = "0.01" if clump_r2 >= 0.005 else "0.001"
-    k_fg = 0.103719
-    logor_to_liab = float(k_fg * (1.0 - k_fg) / stats.norm.pdf(stats.norm.isf(k_fg)))
-    sd_ukb_f = 0.8895
 
-    # Univariable FinnGen R13 + UKB Female
+    # Univariable UK Biobank female exposures -> FinnGen R13 F5_INSOMNIA (1000G EUR, r2 < 0.01, 10 Mb)
     specs = [
-        ("Bioavailable T (F)", f"bioavailable_t_female__finngen_r13_insomnia__r2_{r2_tag}.tsv.gz", "bioavailable_t_female__ukb_female_insomnia.tsv.gz"),
-        ("Total T (F)",        f"total_t_female__finngen_r13_insomnia__r2_{r2_tag}.tsv.gz",        "total_t_female__ukb_female_insomnia.tsv.gz"),
-        ("SHBG (F)",           "shbg_female__finngen_r13_insomnia__r2_0.001.tsv.gz",               "shbg_female__ukb_female_insomnia.tsv.gz"),
-        ("BMI (F)",            "bmi_female__finngen_r13_insomnia__r2_0.001.tsv.gz",                "bmi_female__ukb_female_insomnia.tsv.gz"),
+        ("Bioavailable T (F)", "bioavailable_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz"),
+        ("Total T (F)",        "total_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz"),
     ]
     univ_rows = []
-    meta_rows = []
     bio_fg_df = None
     bio_loo_df = None
 
-    for exp_lbl, fg_file, ukb_file in specs:
+    for exp_lbl, fg_file in specs:
         df_fg = pd.read_csv(mr_dir / fg_file, sep="\t")
         bx, sx, by, sy = df_fg["beta_exp"].values, df_fg["se_exp"].values, df_fg["beta_out"].values, df_fg["se_out"].values
         mean_f = float(np.mean((bx / sx) ** 2))
@@ -146,7 +139,6 @@ def run_stage1_mr(tables_dir: Path, clump_r2: float = 0.01) -> Dict[str, pd.Data
                 "beta": bm, "se": sm, "OR": float(np.exp(bm)),
                 "OR_lo": float(np.exp(bm - 1.96 * sm)), "OR_hi": float(np.exp(bm + 1.96 * sm)),
                 "pval": pm, "egger_int_p": int_p if m_nm == "MR-Egger" else np.nan,
-                "liab_beta": bm * logor_to_liab, "liab_se": sm * logor_to_liab,
             })
 
         if exp_lbl == "Bioavailable T (F)":
@@ -163,30 +155,7 @@ def run_stage1_mr(tables_dir: Path, clump_r2: float = 0.01) -> Dict[str, pd.Data
                   f"IVW OR={np.exp(b_ivw):.3f} (P={p_ivw:.4g}) | WM OR={np.exp(b_wm):.3f} (P={p_wm:.4g}) | "
                   f"Egger OR={np.exp(b_eg):.3f} (P={p_eg:.4g}, int P={int_p:.2f}) | LOO P<0.05: {n_sig_loo}/{len(df_fg)}")
 
-        # UK Biobank female IVW + liability meta-analysis
-        df_uk = pd.read_csv(mr_dir / ukb_file, sep="\t")
-        bu, seu, pu, _, _ = ivw_mre(df_uk["beta_exp"].values, df_uk["beta_out"].values, df_uk["se_out"].values)
-        b_fg_l, se_fg_l = b_ivw * logor_to_liab, se_ivw * logor_to_liab
-        b_uk_l, se_uk_l = bu / sd_ukb_f, seu / sd_ukb_f
-        w1, w2 = 1.0 / (se_fg_l ** 2), 1.0 / (se_uk_l ** 2)
-        b_mt = float((w1 * b_fg_l + w2 * b_uk_l) / (w1 + w2))
-        se_mt = float(1.0 / np.sqrt(w1 + w2))
-        p_mt = float(2.0 * stats.norm.sf(abs(b_mt / se_mt)))
-        univ_rows.append({
-            "exposure": exp_lbl, "outcome": "UKB Female Insomnia", "method": "IVW",
-            "nsnp": len(df_uk), "mean_F": round(float(np.mean((df_uk["beta_exp"] / df_uk["se_exp"]) ** 2)), 1),
-            "beta": bu, "se": seu, "OR": np.nan, "OR_lo": np.nan, "OR_hi": np.nan,
-            "pval": pu, "egger_int_p": np.nan,
-            "liab_beta": b_uk_l, "liab_se": se_uk_l,
-        })
-        meta_rows.append({
-            "exposure": exp_lbl, "fg_nsnp": len(df_fg), "ukb_nsnp": len(df_uk),
-            "fg_liab_beta": b_fg_l, "fg_liab_se": se_fg_l, "fg_p": p_ivw,
-            "ukb_liab_beta": b_uk_l, "ukb_liab_se": se_uk_l, "ukb_p": pu,
-            "meta_liab_beta": b_mt, "meta_liab_se": se_mt, "meta_p": p_mt,
-        })
-
-    # Multivariable MR (5 models on FinnGen R13)
+    # Multivariable MR (5 models on FinnGen R13, r2 < 0.01)
     mvmr_specs = [
         ("BioT + BMI",         "mvmr_BioT_BMI__finngen_r13_insomnia.tsv.gz",         ["BioT", "BMI"]),
         ("BioT + SHBG",        "mvmr_BioT_SHBG__finngen_r13_insomnia.tsv.gz",        ["BioT", "SHBG"]),
@@ -222,7 +191,6 @@ def run_stage1_mr(tables_dir: Path, clump_r2: float = 0.01) -> Dict[str, pd.Data
     for coh, fn in [("FinnGen R13 Depression", "cortisol__finngen_r13_depression.tsv.gz"),
                     ("UKB Female Depression", "cortisol__ukb_female_depression.tsv.gz")]:
         dc = pd.read_csv(mr_dir / fn, sep="\t")
-        # Wald ratio at canonical SERPINA6 locus (first SNP) + suggestive IVW
         r0 = dc.iloc[0]
         bw = float(r0["beta_out"] / r0["beta_exp"])
         sw = float(r0["se_out"] / abs(r0["beta_exp"]))
@@ -232,13 +200,11 @@ def run_stage1_mr(tables_dir: Path, clump_r2: float = 0.01) -> Dict[str, pd.Data
         cort_rows.append({"cohort": coh, "subset": f"Suggestive IVW (K={len(dc)})", "nsnp": len(dc), "beta": bi, "se": si, "pval": pi})
 
     univ_df = pd.DataFrame(univ_rows)
-    meta_df = pd.DataFrame(meta_rows)
     mvmr_df = pd.DataFrame(mvmr_rows)
     rev_df = pd.DataFrame(rev_rows)
     cort_df = pd.DataFrame(cort_rows)
 
     univ_df.to_csv(tables_dir / "mr_univariable_live.tsv", sep="\t", index=False)
-    meta_df.to_csv(tables_dir / "mr_meta_live.tsv", sep="\t", index=False)
     mvmr_df.to_csv(tables_dir / "mr_mvmr_live.tsv", sep="\t", index=False)
     rev_df.to_csv(tables_dir / "mr_reverse_live.tsv", sep="\t", index=False)
     cort_df.to_csv(tables_dir / "mr_cortisol_benchmark_live.tsv", sep="\t", index=False)
@@ -246,7 +212,7 @@ def run_stage1_mr(tables_dir: Path, clump_r2: float = 0.01) -> Dict[str, pd.Data
         bio_loo_df.to_csv(tables_dir / "mr_bioT_loo_live.tsv", sep="\t", index=False)
 
     return {
-        "univ": univ_df, "meta": meta_df, "mvmr": mvmr_df, "rev": rev_df,
+        "univ": univ_df, "mvmr": mvmr_df, "rev": rev_df,
         "cort": cort_df, "bio_fg": bio_fg_df, "bio_loo": bio_loo_df,
     }
 
@@ -407,36 +373,46 @@ def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
     RED, TEAL, BLUE, NAVY, SLATE, AMBER = "#C83E4D", "#1E7A66", "#2B5C8F", "#111827", "#64748B", "#D97724"
     saved = []
 
-    # Figure 5 (Reproduced MR Forest + Scatter)
-    fig, (axL, axR) = plt.subplots(1, 2, figsize=(10.5, 4.4), facecolor="white")
-    meta = mr["meta"]
-    rows = []
-    for _, r in meta.iterrows():
-        rows.append((f"{r['exposure']} — FinnGen R13", r["fg_liab_beta"], r["fg_liab_se"], r["fg_p"], False))
-        rows.append((f"{r['exposure']} — UKB Female",  r["ukb_liab_beta"], r["ukb_liab_se"], r["ukb_p"], False))
-        rows.append((f"{r['exposure']} — Meta-analysis", r["meta_liab_beta"], r["meta_liab_se"], r["meta_p"], True))
-    axL.axvline(0, color=SLATE, ls="--", lw=0.8)
-    for i, (lbl, b, se, pv, is_m) in enumerate(rows):
+    # Figure 5 (Reproduced FinnGen R13 MR Forest on OR scale + Scatter)
+    fig, (axL, axR) = plt.subplots(1, 2, figsize=(10.8, 4.4), facecolor="white")
+    univ, mvmr = mr["univ"], mr["mvmr"]
+    def _u(exp, m):
+        return univ[(univ["exposure"] == exp) & (univ["method"] == m)].iloc[0]
+    def _m(mdl, exp):
+        return mvmr[(mvmr["model"] == mdl) & (mvmr["exposure"] == exp)].iloc[0]
+    rows = [
+        ("Bioavailable T — IVW (primary)",       _u("Bioavailable T (F)", "IVW"),             False),
+        ("Bioavailable T — Weighted median",     _u("Bioavailable T (F)", "Weighted median"), False),
+        ("Bioavailable T — MR-Egger",            _u("Bioavailable T (F)", "MR-Egger"),        False),
+        ("Bioavailable T — MVMR (+BMI)",         _m("BioT + BMI", "BioT"),                    True),
+        ("Bioavailable T — MVMR (+SHBG)",        _m("BioT + SHBG", "BioT"),                   True),
+        ("Total T — IVW",                        _u("Total T (F)", "IVW"),                    False),
+        ("Total T — MVMR (+SHBG)",               _m("TotalT + SHBG", "TotalT"),               True),
+        ("SHBG — MVMR (+Total T)",               _m("TotalT + SHBG", "SHBG"),                 True),
+    ]
+    axL.axvline(1.0, color=SLATE, ls="--", lw=0.8)
+    for i, (lbl, r, is_mv) in enumerate(rows):
         y = len(rows) - 1 - i
-        col = (RED if b < 0 else TEAL) if pv < 0.05 else "white"
-        axL.hlines(y, b - 1.96 * se, b + 1.96 * se, color=NAVY, lw=1.2 if is_m else 0.9)
-        axL.scatter(b, y, marker="D" if is_m else "s", s=36 if is_m else 26, facecolor=col, edgecolor=NAVY, lw=0.7, zorder=3)
-    axL.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]], fontsize=7.5)
-    axL.set_xlabel("Insomnia liability SD per SD exposure", fontsize=8.5)
-    axL.set_title("a   Live two-sample MR (FinnGen R13 + UKB Female)", loc="left", fontsize=9.5, fontweight="bold", color=NAVY)
+        sig = r["pval"] < 0.05
+        col = (RED if r["OR"] < 1.0 else TEAL) if sig else "white"
+        axL.hlines(y, r["OR_lo"], r["OR_hi"], color=NAVY, lw=1.1 if i == 0 else 0.9)
+        axL.scatter(r["OR"], y, marker="D" if is_mv else "s", s=34 if i == 0 else 26, facecolor=col, edgecolor=NAVY, lw=0.7, zorder=3)
+    axL.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]], fontsize=7.6)
+    axL.set_xlabel("Odds ratio per SD exposure (FinnGen R13 F5_INSOMNIA)", fontsize=8.3)
+    axL.set_title("a   Live two-sample & multivariable MR (FinnGen R13)", loc="left", fontsize=9.3, fontweight="bold", color=NAVY)
 
     bf = mr["bio_fg"]
     axR.axhline(0, color="#CBD5E1", lw=0.8)
     axR.errorbar(bf["beta_exp"], bf["beta_out"], xerr=bf["se_exp"], yerr=bf["se_out"], fmt="o", ms=3, color=SLATE, ecolor="#CBD5E1", elinewidth=0.5, alpha=0.8)
     xs = np.linspace(0, bf["beta_exp"].max() * 1.05, 60)
-    u_bio = mr["univ"][(mr["univ"]["exposure"] == "Bioavailable T (F)") & (mr["univ"]["outcome"] == "FinnGen R13 F5_INSOMNIA")]
+    u_bio = mr["univ"][mr["univ"]["exposure"] == "Bioavailable T (F)"]
     for m_nm, col, ls in [("IVW", RED, "-"), ("Weighted median", BLUE, "--"), ("MR-Egger", TEAL, ":")]:
         rm = u_bio[u_bio["method"] == m_nm].iloc[0]
         axR.plot(xs, rm["beta"] * xs, color=col, ls=ls, lw=1.5, label=f"{m_nm} (OR={rm['OR']:.3f}, P={rm['pval']:.3g})")
     axR.set_xlabel("SNP effect on bioavailable testosterone (SD)", fontsize=8.5)
     axR.set_ylabel("SNP effect on FinnGen R13 insomnia (log-OR)", fontsize=8.5)
-    axR.set_title(f"b   Bioavailable T -> FinnGen R13 (K = {len(bf)})", loc="left", fontsize=9.5, fontweight="bold", color=NAVY)
-    axR.legend(frameon=False, fontsize=7.5, loc="lower left")
+    axR.set_title(f"b   Bioavailable T -> FinnGen R13 (K = {len(bf)}, r² < 0.01)", loc="left", fontsize=9.3, fontweight="bold", color=NAVY)
+    axR.legend(frameon=False, fontsize=7.5, loc="upper right")
     fig.tight_layout()
     for ext in ("png", "pdf"):
         p = out_dir / f"fig5_mr_reproduced.{ext}"
@@ -504,7 +480,6 @@ def generate_figures(out_dir: Path, mr: Dict, sc: Dict, ag: Dict) -> List[Path]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="1-click zero-cache reproduction of sleepMenopause analyses.")
     ap.add_argument("--out", default="outputs", help="Output directory (freshly generated every run)")
-    ap.add_argument("--clump-r2", type=float, default=0.01, help="LD clumping threshold (0.01 or 0.001; default: 0.01)")
     args = ap.parse_args()
 
     out_dir = Path(args.out).resolve()
@@ -517,14 +492,15 @@ def main() -> int:
     print(f"Outputs: {out_dir}")
     print("=" * 72)
 
-    mr = run_stage1_mr(tables_dir, clump_r2=args.clump_r2)
+    mr = run_stage1_mr(tables_dir)
     sc = run_stage2_single_cell(tables_dir)
     ag = run_stage3_alphagenome(tables_dir)
     figs = generate_figures(out_dir, mr, sc, ag)
 
     manifest = {
         "zero_cache": True,
-        "clump_r2": args.clump_r2,
+        "clump_r2": 0.01,
+        "outcome": "FinnGen R13 F5_INSOMNIA",
         "tables": sorted(p.name for p in tables_dir.glob("*.tsv")),
         "figures": [p.name for p in figs],
     }

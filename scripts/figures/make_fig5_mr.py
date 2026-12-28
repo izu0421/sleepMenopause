@@ -1,34 +1,37 @@
 #!/usr/bin/env python3
 """
-Remade Figure 5 (Single-row 3-panel A + B + C, full A4 width):
-  - Panel A: Clean Mendelian randomisation (MR) study-design schematic showing
-             germline SNP instruments bypassing confounders, with exact GWAS
-             sample sizes for female exposures (Ruth et al. 2020) and both
-             insomnia outcome cohorts (FinnGen R13 & UKB Female).
-  - Panel B: Two-sample MR forest plot + aligned table on liability SD scale
-             (1000G EUR, r² < 0.001, 10 Mb, P < 5e-8, female exposures):
-             FinnGen R13, UKB Female (MRlap-corrected), and meta-analysis.
-  - Panel C: SNP-level scatter for Bioavailable T (F) -> FinnGen R13 Insomnia
-             (137 EUR-clumped SNPs, LOO 137/137 P < 0.05, 0 MR-PRESSO outliers).
+Remade Figure 5 (Single-row 3-panel A + B + C, full A4 width — UKB -> FinnGen R13 only):
+  - Panel A: Two-sample MR DAG schematic (UK Biobank female hormone exposures ->
+             FinnGen R13 clinical insomnia F5_INSOMNIA; within-cohort UKB-only
+             insomnia analysis excluded).
+  - Panel B: Univariable and multivariable MR forest plot + aligned table on the
+             Odds Ratio scale (1000G EUR, P < 5e-8, r2 < 0.01, 10 Mb, bidirectional
+             r2 >= 0.8 proxies) for FinnGen R13 clinical insomnia.
+  - Panel C: SNP-level scatter for Bioavailable T (female) -> FinnGen R13 clinical
+             insomnia (all r2 < 0.01 instruments; IVW, weighted median and
+             MR-Egger slopes; Q_i > 10.83 heterogeneity outliers marked).
 
-Outputs: fig5_mr_remade.{pdf,png,svg} and a4_artboards/fig5_mr_remade_a4.pdf
+All estimates, SNP counts and LOO summaries are read directly from pipeline
+outputs (no hard-coded results).
+
+Outputs: remade_figures/fig5_mr_remade.{pdf,png,svg}
+         remade_figures/a4_artboards/fig5_mr_remade_a4.pdf
 """
 import os
 import sys
 import numpy as np
 import pandas as pd
-from scipy import stats
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrow, FancyArrowPatch, FancyBboxPatch, Rectangle
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _a4_helper import save_standalone_and_a4
 
 BASE      = os.environ.get("SLEEP_MENOPAUSE_DIR", ".")
 CACHE_DIR = os.path.join(BASE, "remade_figures/data_cache")
-RAW_CACHE = os.environ.get("MR_CACHE_DIR", "./cache/mr_validation")
 R13_CACHE = os.environ.get("MR_R13_CACHE_DIR", "./cache/mr_r13")
 OUT_DIR   = os.path.join(BASE, "remade_figures")
 
@@ -64,16 +67,12 @@ RED    = "#C83E4D"
 BLUE   = "#2B5C8F"
 TEAL   = "#2E7D6B"
 PLUM   = "#7E57A0"
+ORANGE = "#D97724"
 MINUS  = "\u2212"
 
 
-def fmt_num(x, dec=3):
-    s = f"{abs(x):.{dec}f}"
-    return (MINUS + s) if x < 0 else s
-
-
-def fmt_ci(b, lo, hi, dec=3):
-    return f"{fmt_num(b, dec)} ({fmt_num(lo, dec)} to {fmt_num(hi, dec)})"
+def fmt_or_ci(or_val, lo, hi):
+    return f"{or_val:.3f} ({lo:.3f}\u2013{hi:.3f})"
 
 
 def fmt_p(p):
@@ -92,74 +91,37 @@ def draw_ci_point(ax, x, y, lo, hi, fill_color, edge_color=NAVY, marker="s", siz
     ax.scatter(x, y, marker=marker, s=size, facecolor=fill_color, edgecolor=edge_color, lw=0.58, zorder=3)
 
 
-# ---- Load validated FinnGen R13 & UKB Female tables -------------------------
+# ---- Load live FinnGen R13 pipeline outputs ----------------------------------
 r13_fwd  = pd.read_csv(os.path.join(CACHE_DIR, "mr_r13_forward.tsv"), sep="\t")
-mrl      = pd.read_csv(os.path.join(CACHE_DIR, "mr_validation_mrlap.tsv"), sep="\t")
-u_bio_uk = pd.read_csv(os.path.join(RAW_CACHE, "univ_harm_BioT.tsv"), sep="\t")
+r13_mv   = pd.read_csv(os.path.join(CACHE_DIR, "mr_r13_mvmr.tsv"), sep="\t")
+r13_loo  = pd.read_csv(os.path.join(CACHE_DIR, "mr_r13_loo.tsv"), sep="\t")
 u_bio_13 = pd.read_csv(os.path.join(R13_CACHE, "univ_harm_BioT_FG_R13.tsv"), sep="\t")
 
-K_FG = 0.103719  # FinnGen R13 F5_INSOMNIA (50,165 / 483,667)
-z_FG = stats.norm.pdf(stats.norm.isf(K_FG))
-LOGOR_TO_LIAB = K_FG * (1.0 - K_FG) / z_FG  # 0.5159
 
-sub_sd = u_bio_uk.dropna(subset=["se_BioT", "se_UKB_Female"])
-SD_UKB_F = float(np.median((sub_sd["se_UKB_Female"] * np.sqrt(193987.0)) /
-                           (sub_sd["se_BioT"] * np.sqrt(188507.0))))  # 0.8895
-
-
-def build_exposure_rows(exp_name, tag):
-    r_fg_all = r13_fwd[(r13_fwd["exposure"] == exp_name) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                       (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")].iloc[0]
-    r_ukb_m  = mrl[(mrl["exp_tag"] == tag) & (mrl["out_tag"] == "UKB_Female")].iloc[0]
-
-    b_fg = r_fg_all["b"] * LOGOR_TO_LIAB; se_fg = r_fg_all["se"] * LOGOR_TO_LIAB
-    b_uk = r_ukb_m["alpha_mrlap_raw"] / SD_UKB_F; se_uk = r_ukb_m["se_mrlap_raw"] / SD_UKB_F
-
-    w1, w2 = 1.0 / (se_fg ** 2), 1.0 / (se_uk ** 2)
-    b_meta  = (w1 * b_fg + w2 * b_uk) / (w1 + w2)
-    se_meta = 1.0 / np.sqrt(w1 + w2)
-    p_meta  = 2.0 * stats.norm.sf(abs(b_meta / se_meta))
-
-    rows = [
-        dict(label="FinnGen R13 (IVW)", nsnp=int(r_fg_all["nsnp"]),
-             b=b_fg, lo=b_fg - 1.96 * se_fg, hi=b_fg + 1.96 * se_fg, pval=r_fg_all["pval"],
-             shape="s", is_meta=False),
-    ]
-    if tag == "BioT":
-        r_fg_nos = r13_fwd[(r13_fwd["exposure"] == exp_name) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                           (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "Excl. chr17 SHBG +-2Mb") &
-                           (r13_fwd["method"] == "IVW")].iloc[0]
-        b_fn = r_fg_nos["b"] * LOGOR_TO_LIAB; se_fn = r_fg_nos["se"] * LOGOR_TO_LIAB
-        rows.append(dict(label="FinnGen (excl. chr17 SHBG)", nsnp=int(r_fg_nos["nsnp"]),
-                         b=b_fn, lo=b_fn - 1.96 * se_fn, hi=b_fn + 1.96 * se_fn, pval=r_fg_nos["pval"],
-                         shape="s", is_meta=False))
-    rows.extend([
-        dict(label="UKB Female (MRlap)", nsnp=int(r_ukb_m["nsnp"]),
-             b=b_uk, lo=b_uk - 1.96 * se_uk, hi=b_uk + 1.96 * se_uk, pval=r_ukb_m["p_mrlap"],
-             shape="o", is_meta=False),
-        dict(label="Combined meta-analysis", nsnp=None,
-             b=b_meta, lo=b_meta - 1.96 * se_meta, hi=b_meta + 1.96 * se_meta, pval=p_meta,
-             shape="D", is_meta=True),
-    ])
-    return rows
+def fg_row(exp_name, method):
+    hit = r13_fwd[(r13_fwd["exposure"] == exp_name) &
+                  (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
+                  (r13_fwd["subset"] == "All") &
+                  (r13_fwd["method"] == method)]
+    return hit.iloc[0]
 
 
-# ---- Single-row A4-width 3-panel canvas (8.268 x 3.85 in) -------------------
-fig = plt.figure(figsize=(8.268, 3.85), facecolor="white")
+def mv_row(model, exp_tag):
+    return r13_mv[(r13_mv["model"] == model) & (r13_mv["exposure"] == exp_tag)].iloc[0]
 
-# Panel A: MR DAG schematic with exact GWAS Ns [0.012..0.228]
-axS = fig.add_axes([0.012, 0.075, 0.216, 0.845])
-# Panel B: Forest axis at [0.432..0.548], labels left [0.246..0.422], table right [0.558..0.728]
-axB = fig.add_axes([0.432, 0.210, 0.116, 0.695])
-# Panel C: SNP scatter cleanly on the same row [0.800..0.988]
-axC = fig.add_axes([0.800, 0.210, 0.188, 0.625])
+
+# ---- Single-row A4-width 3-panel canvas (8.268 x 3.95 in) -------------------
+fig = plt.figure(figsize=(8.268, 3.95), facecolor="white")
+
+axS = fig.add_axes([0.012, 0.075, 0.214, 0.845])
+axB = fig.add_axes([0.436, 0.215, 0.118, 0.685])
+axC = fig.add_axes([0.802, 0.215, 0.186, 0.615])
 
 # =============================================================================
-# PANEL A: MR DAG SCHEMATIC (germline SNPs -> Exposure -> Outcome; Confounders)
+# PANEL A: MR DAG SCHEMATIC (UKB female hormones -> FinnGen R13 insomnia only)
 # =============================================================================
 axS.set_xlim(0, 1); axS.set_ylim(0, 1); axS.axis("off")
 
-# 3 crisp grey SNP boxes across the top (centred over the Exposure box x = 0.02..0.78 -> cx = 0.40)
 snp_cx = [0.145, 0.400, 0.655]
 snp_lbls = [r"SNP$_1$", r"SNP$_2$", r"SNP$_n$"]
 snp_w, snp_h, snp_y = 0.215, 0.088, 0.865
@@ -173,7 +135,6 @@ for sx, slbl in zip(snp_cx, snp_lbls):
     axS.text(sx, snp_y + snp_h / 2, slbl, ha="center", va="center",
              fontsize=6.1, fontweight="bold", color="white", zorder=4)
 
-# Thin delicate orthogonal arrows from SNP1, SNP2, SNPn into Exposure box top (y = 0.728)
 exp_top = 0.730
 def thin_arrow(x0, y0, x1, y1):
     axS.add_patch(FancyArrowPatch(
@@ -182,16 +143,12 @@ def thin_arrow(x0, y0, x1, y1):
         color=MUTED, lw=0.80, shrinkA=0, shrinkB=0, zorder=2,
     ))
 
-# SNP1 elbow
 axS.plot([0.145, 0.145, 0.265], [snp_y - 0.008, 0.798, 0.798], color=MUTED, lw=0.80, zorder=2)
 thin_arrow(0.265, 0.798, 0.265, exp_top)
-# SNP2 straight
 thin_arrow(0.400, snp_y - 0.008, 0.400, exp_top)
-# SNPn elbow
 axS.plot([0.655, 0.655, 0.535], [snp_y - 0.008, 0.798, 0.798], color=MUTED, lw=0.80, zorder=2)
 thin_arrow(0.535, 0.798, 0.535, exp_top)
 
-# Exposure box (crimson red, UK Biobank female hormones + exact GWAS Ns)
 exp_x, exp_y, exp_w, exp_h = 0.03, 0.485, 0.74, 0.238
 axS.add_patch(FancyBboxPatch(
     (exp_x, exp_y), exp_w, exp_h,
@@ -207,7 +164,6 @@ axS.text(exp_x + exp_w / 2, exp_y + 0.088, "Total T (N = 230,454)",
 axS.text(exp_x + exp_w / 2, exp_y + 0.036, "SHBG (N = 189,473)",
          ha="center", va="center", fontsize=5.35, color="#FFF1F2", zorder=4)
 
-# Thick vertical MR arrow (matching attached reference style!)
 axS.add_patch(FancyArrow(
     0.400, 0.466, 0.0, -0.155,
     width=0.145, head_width=0.255, head_length=0.056,
@@ -216,24 +172,22 @@ axS.add_patch(FancyArrow(
 axS.text(0.400, 0.405, "MR", ha="center", va="center",
          fontsize=6.9, fontweight="bold", color="white", zorder=4)
 
-# Outcome box (clean blue, BOTH Insomnia GWAS cohorts + exact Ns)
-out_x, out_y, out_w, out_h = 0.03, 0.045, 0.74, 0.250
+out_x, out_y, out_w, out_h = 0.03, 0.055, 0.74, 0.240
 axS.add_patch(FancyBboxPatch(
     (out_x, out_y), out_w, out_h,
     boxstyle="round,pad=0.008,rounding_size=0.025",
     facecolor=BLUE, edgecolor="none", zorder=3,
 ))
-axS.text(out_x + out_w / 2, out_y + out_h - 0.038, "Insomnia GWAS",
-         ha="center", va="center", fontsize=6.0, fontweight="bold", color="white", zorder=4)
-axS.text(out_x + out_w / 2, out_y + 0.150, "FinnGen R13 (N = 483,667)",
+axS.text(out_x + out_w / 2, out_y + out_h - 0.042, "Clinical insomnia GWAS",
+         ha="center", va="center", fontsize=5.95, fontweight="bold", color="white", zorder=4)
+axS.text(out_x + out_w / 2, out_y + 0.135, "FinnGen R13 (F5_INSOMNIA)",
          ha="center", va="center", fontsize=5.35, fontweight="bold", color="#EFF6FF", zorder=4)
-axS.text(out_x + out_w / 2, out_y + 0.100, "50,165 cases / 433,501 ctrl",
+axS.text(out_x + out_w / 2, out_y + 0.082, "N = 483,667",
+         ha="center", va="center", fontsize=5.35, color="#EFF6FF", zorder=4)
+axS.text(out_x + out_w / 2, out_y + 0.034, "50,165 cases / 433,501 ctrl",
          ha="center", va="center", fontsize=5.0, color="#DBEAFE", zorder=4)
-axS.text(out_x + out_w / 2, out_y + 0.042, "UKB Female (N = 193,987)",
-         ha="center", va="center", fontsize=5.35, fontweight="bold", color="#EFF6FF", zorder=4)
 
-# Right-side vertical Confounders box + delicate orthogonal arrows to Exposure & Outcome
-cnf_x, cnf_y, cnf_w, cnf_h = 0.855, 0.240, 0.132, 0.305
+cnf_x, cnf_y, cnf_w, cnf_h = 0.855, 0.245, 0.132, 0.305
 axS.add_patch(FancyBboxPatch(
     (cnf_x, cnf_y), cnf_w, cnf_h,
     boxstyle="round,pad=0.006,rounding_size=0.022",
@@ -243,169 +197,209 @@ axS.text(cnf_x + cnf_w / 2, cnf_y + cnf_h / 2, "Confounders",
          ha="center", va="center", rotation=-90,
          fontsize=5.7, fontweight="bold", color=SLATE, zorder=4)
 
-# Top bracket from Confounders into Exposure right edge
 axS.plot([cnf_x + cnf_w / 2, cnf_x + cnf_w / 2], [cnf_y + cnf_h + 0.008, exp_y + exp_h / 2],
          color=MUTED, lw=0.80, zorder=2)
 thin_arrow(cnf_x + cnf_w / 2, exp_y + exp_h / 2, exp_x + exp_w + 0.012, exp_y + exp_h / 2)
-
-# Bottom bracket from Confounders into Outcome right edge
 axS.plot([cnf_x + cnf_w / 2, cnf_x + cnf_w / 2], [cnf_y - 0.008, out_y + out_h / 2],
          color=MUTED, lw=0.80, zorder=2)
 thin_arrow(cnf_x + cnf_w / 2, out_y + out_h / 2, out_x + out_w + 0.012, out_y + out_h / 2)
 
 # =============================================================================
-# PANEL B: Forest plot + aligned table (strict EUR r² < 0.001, liability SD)
+# PANEL B: FinnGen R13 Forest Plot (data-driven OR per SD exposure, r2 < 0.01)
 # =============================================================================
-trB = axB.get_yaxis_transform()
-# In axB axes-x coordinates (width = 0.116 of fig, left = 0.432):
-# fig_x = 0.432 + x_ax * 0.116
-LEFT_HDR = -1.62   # fig_x = 0.244
-LEFT_SUB = -1.55   # fig_x = 0.252
-COL_SNPS = 1.24    # fig_x = 0.576 (right-aligned)
-COL_CI   = 1.35    # fig_x = 0.589 (left-aligned)
-COL_P    = 2.40    # fig_x = 0.710 (left-aligned)
-RULE_END = 2.66    # fig_x = 0.741
+def pack_u(label, row, shape="s", bold=False):
+    return dict(label=label, nsnp=int(row["nsnp"]), or_v=float(row["OR"]),
+                lo=float(row["OR_lo"]), hi=float(row["OR_hi"]), pval=float(row["pval"]),
+                shape=shape, bold=bold)
 
-EXPOSURES = [
-    ("Bioavailable T (F)", "BioT",   "Bioavailable T (female)"),
-    ("Total T (F)",        "TotalT", "Total T (female)"),
-    ("SHBG (F)",           "SHBG",   "SHBG (female)"),
+
+def pack_m(label, row, shape="D", bold=False):
+    return dict(label=label, nsnp=int(row["K"]), or_v=float(row["OR"]),
+                lo=float(row["OR_lo"]), hi=float(row["OR_hi"]), pval=float(row["pval"]),
+                shape=shape, bold=bold)
+
+
+r_pr = fg_row("Bioavailable T (F)", "MR-PRESSO")
+n_out = int(r_pr["presso_n_outliers"])
+SECTIONS = [
+    ("Bioavailable T (female)", "BioT", [
+        pack_u("IVW (primary)",               fg_row("Bioavailable T (F)", "IVW"),             bold=True),
+        pack_u("Weighted median",             fg_row("Bioavailable T (F)", "Weighted median")),
+        pack_u("MR-Egger",                    fg_row("Bioavailable T (F)", "MR-Egger")),
+        pack_u(f"MR-PRESSO ({n_out} outl.)",  r_pr),
+        pack_m("MVMR (BMI-adjusted)",         mv_row("BioT_BMI",  "BioT")),
+        pack_m("MVMR (SHBG-adjusted)",        mv_row("BioT_SHBG", "BioT")),
+    ]),
+    ("Total T (female)", "TotalT", [
+        pack_u("IVW",                         fg_row("Total T (F)", "IVW")),
+        pack_m("MVMR (SHBG-adjusted)",        mv_row("TotalT_SHBG", "TotalT")),
+    ]),
+    ("SHBG (female)", "SHBG", [
+        pack_m("MVMR (Total T-adjusted)",     mv_row("TotalT_SHBG", "SHBG")),
+    ]),
 ]
+
+trB = axB.get_yaxis_transform()
+LEFT_HDR = -1.66
+LEFT_SUB = -1.58
+COL_SNPS = 1.24
+COL_CI   = 1.35
+COL_P    = 2.34
+RULE_END = 2.62
 
 row_specs = []
 band_spans = []
 y = 0.0
-for exp_idx, (exp_key, tag, exp_label) in enumerate(EXPOSURES):
+for idx, (sec_label, tag, rows) in enumerate(SECTIONS):
     y_start = y - 0.44
-    row_specs.append(("header", y, exp_label, None, tag))
-    y += 0.84
-    for r in build_exposure_rows(exp_key, tag):
+    row_specs.append(("header", y, sec_label, None, tag))
+    y += 0.86
+    for r in rows:
         row_specs.append(("data", y, r["label"], r, tag))
-        y += 0.82
+        y += 0.84
     y_end = y - 0.36
-    if exp_idx == 0:
+    if idx == 0:
         band_spans.append((y_start, y_end))
-    y += 0.38
+    y += 0.42
 
 for y0, y1 in band_spans:
     rect = Rectangle((LEFT_HDR - 0.04, y0), RULE_END - LEFT_HDR + 0.08, y1 - y0, transform=trB,
                      facecolor=BAND, edgecolor="none", zorder=0, clip_on=False)
     axB.add_patch(rect)
 
-hdr_y = -0.95
-axB.text(LEFT_HDR, hdr_y, "Exposure / Outcome", transform=trB, ha="left", va="center",
+hdr_y = -0.98
+axB.text(LEFT_HDR, hdr_y, "Exposure / Method", transform=trB, ha="left", va="center",
          fontweight="bold", fontsize=5.9, color=NAVY)
 axB.text(COL_SNPS, hdr_y, "SNPs", transform=trB, ha="right", va="center",
          fontweight="bold", fontsize=5.9, color=NAVY)
-axB.text(COL_CI, hdr_y, "Liability SD (95% CI)", transform=trB, ha="left", va="center",
+axB.text(COL_CI, hdr_y, "Odds ratio (95% CI)", transform=trB, ha="left", va="center",
          fontweight="bold", fontsize=5.9, color=NAVY)
 axB.text(COL_P, hdr_y, "$P$", transform=trB, ha="left", va="center",
          fontweight="bold", fontsize=5.9, color=NAVY)
-axB.plot([LEFT_HDR - 0.04, RULE_END], [hdr_y + 0.42, hdr_y + 0.42], transform=trB,
+axB.plot([LEFT_HDR - 0.04, RULE_END], [hdr_y + 0.44, hdr_y + 0.44], transform=trB,
          color=NAVY, lw=0.68, clip_on=False)
 
-axB.axvline(0, color=MUTED, lw=0.68, ls="--", zorder=1)
+axB.axvline(1.0, color=MUTED, lw=0.68, ls="--", zorder=1)
 
+all_lo, all_hi = [], []
 for kind, yi, label, r, tag in row_specs:
     if kind == "header":
         axB.text(LEFT_HDR, yi, label, transform=trB, ha="left", va="center",
                  fontweight="bold", fontsize=6.0, color=RED if tag == "BioT" else NAVY)
     else:
+        all_lo.append(r["lo"]); all_hi.append(r["hi"])
         pval = r["pval"]
-        is_meta = r["is_meta"]
         sig = pval < 0.05
+        is_bold = r["bold"]
         fill = (RED if tag == "BioT" else TEAL) if sig else "white"
-        sz = 23 if is_meta else 18
-        draw_ci_point(axB, r["b"], yi, r["lo"], r["hi"], fill_color=fill,
-                      edge_color=NAVY, marker=r["shape"], size=sz, lw=0.90 if is_meta else 0.80)
+        sz = 23 if is_bold else 18
+        draw_ci_point(axB, r["or_v"], yi, r["lo"], r["hi"], fill_color=fill,
+                      edge_color=NAVY, marker=r["shape"], size=sz, lw=0.95 if is_bold else 0.80)
         axB.text(LEFT_SUB, yi, label, transform=trB, ha="left", va="center",
-                 fontsize=5.45, color=NAVY if is_meta else SLATE,
-                 fontweight="bold" if is_meta else "normal")
-        axB.text(COL_SNPS, yi, f"{r['nsnp']}" if r["nsnp"] is not None else "\u2014",
-                 transform=trB, ha="right", va="center", fontsize=5.4, color=SLATE)
-        axB.text(COL_CI, yi, fmt_ci(r["b"], r["lo"], r["hi"]), transform=trB, ha="left", va="center",
-                 fontsize=5.4, color=NAVY, fontweight="bold" if is_meta and sig else "normal")
+                 fontsize=5.35, color=NAVY if is_bold else SLATE,
+                 fontweight="bold" if is_bold else "normal")
+        axB.text(COL_SNPS, yi, str(r["nsnp"]),
+                 transform=trB, ha="right", va="center", fontsize=5.35, color=SLATE)
+        axB.text(COL_CI, yi, fmt_or_ci(r["or_v"], r["lo"], r["hi"]), transform=trB, ha="left", va="center",
+                 fontsize=5.35, color=NAVY, fontweight="bold" if is_bold else "normal")
         axB.text(COL_P, yi, fmt_p(pval), transform=trB, ha="left", va="center",
-                 fontsize=5.4, color=RED if (sig and tag == "BioT") else (NAVY if sig else MUTED),
+                 fontsize=5.35, color=RED if (sig and tag == "BioT") else (TEAL if sig else MUTED),
                  fontweight="bold" if sig else "normal")
 
-axB.set_xlim(-0.115, 0.115)
-axB.set_xticks([-0.10, -0.05, 0.00, 0.05, 0.10])
-axB.set_xticklabels([f"{MINUS}0.10", f"{MINUS}0.05", "0.00", "0.05", "0.10"], fontsize=5.3)
+x_min = min(0.79, min(all_lo) - 0.02)
+x_max = max(1.18, max(all_hi) + 0.02)
+axB.set_xlim(x_min, x_max)
+axB.set_xticks([0.80, 0.90, 1.00, 1.10])
+axB.set_xticklabels(["0.80", "0.90", "1.00", "1.10"], fontsize=5.35)
 axB.set_ylim(y - 0.15, hdr_y - 0.55)
 axB.set_yticks([])
 axB.spines["left"].set_visible(False)
-axB.set_xlabel("Liability SD per SD exposure\n\u2190 Lower insomnia (protective)",
+axB.set_xlabel("Odds ratio per SD exposure\n\u2190 Lower insomnia risk (protective)",
                fontsize=5.8, labelpad=3)
 
 legB_handles = [
     Line2D([], [], marker="s", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
-           markeredgewidth=0.6, markersize=4.1, label="FinnGen R13 (protective, $P$ < 0.05)"),
-    Line2D([], [], marker="s", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
-           markeredgewidth=0.6, markersize=4.1, label="FinnGen R13 (higher risk, $P$ < 0.05)"),
-    Line2D([], [], marker="o", color="none", markerfacecolor="white", markeredgecolor=NAVY,
-           markeredgewidth=0.6, markersize=4.1, label="UKB Female (MRlap)"),
+           markeredgewidth=0.6, markersize=4.1, label="Univariable MR (protective, $P$ < 0.05)"),
     Line2D([], [], marker="D", color="none", markerfacecolor=RED, markeredgecolor=NAVY,
-           markeredgewidth=0.6, markersize=4.1, label="Meta-analysis"),
+           markeredgewidth=0.6, markersize=4.1, label="MVMR (protective, $P$ < 0.05)"),
+    Line2D([], [], marker="s", color="none", markerfacecolor="white", markeredgecolor=NAVY,
+           markeredgewidth=0.6, markersize=4.1, label="Non-significant ($P$ \u2265 0.05)"),
 ]
-fig.legend(handles=legB_handles, loc="lower left", bbox_to_anchor=(0.240, 0.012),
-           frameon=False, fontsize=5.3, ncol=4, handletextpad=0.22, columnspacing=0.82)
+fig.legend(handles=legB_handles, loc="lower left", bbox_to_anchor=(0.258, 0.012),
+           frameon=False, fontsize=5.1, ncol=3, handletextpad=0.25, columnspacing=1.05)
 
 # =============================================================================
-# PANEL C: SNP Scatter — Bioavailable T (F) -> FinnGen R13 Insomnia
+# PANEL C: SNP Scatter — Bioavailable T (F) -> FinnGen R13 Insomnia (r2 < 0.01)
 # =============================================================================
 sub_fg = u_bio_13.dropna(subset=["beta_BioT", "se_BioT", "beta_FG_R13", "se_FG_R13"]).copy()
-flip_fg = sub_fg["beta_BioT"] < 0
-sub_fg.loc[flip_fg, ["beta_BioT", "beta_FG_R13"]] *= -1
-is_shbg_fg = (sub_fg["chr"].astype(str) == "17") & (sub_fg["pos"] >= 5.5e6) & (sub_fg["pos"] <= 9.5e6)
+flip = sub_fg["beta_BioT"] < 0
+sub_fg.loc[flip, ["beta_BioT", "beta_FG_R13"]] *= -1
+
+r_ivw = fg_row("Bioavailable T (F)", "IVW")
+r_wm  = fg_row("Bioavailable T (F)", "Weighted median")
+r_egg = fg_row("Bioavailable T (F)", "MR-Egger")
+
+b_ivw   = float(r_ivw["b"])
+b_wm    = float(r_wm["b"])
+b_egger = float(r_egg["b"])
+int_egg = float(r_egg["egger_int"]) if pd.notna(r_egg["egger_int"]) else 0.0
+
+w_fg = 1.0 / (sub_fg["se_FG_R13"].to_numpy(dtype=float) ** 2)
+q_i  = w_fg * ((sub_fg["beta_FG_R13"].to_numpy(dtype=float) - b_ivw * sub_fg["beta_BioT"].to_numpy(dtype=float)) ** 2)
+outl = q_i > 10.83
 
 axC.axhline(0, color=GREY, lw=0.6, zorder=1)
-h_non = sub_fg[~is_shbg_fg]
-axC.errorbar(h_non["beta_BioT"], h_non["beta_FG_R13"],
-             xerr=1.96 * h_non["se_BioT"], yerr=1.96 * h_non["se_FG_R13"],
-             fmt="none", ecolor="#E5E9F0", elinewidth=0.35, zorder=1)
-axC.scatter(h_non["beta_BioT"], h_non["beta_FG_R13"],
-            s=7.5, color=SLATE, alpha=0.58, lw=0, zorder=2)
+reg = sub_fg[~outl]
+axC.errorbar(reg["beta_BioT"], reg["beta_FG_R13"],
+             xerr=1.96 * reg["se_BioT"], yerr=1.96 * reg["se_FG_R13"],
+             fmt="none", ecolor="#E5E9F0", elinewidth=0.33, zorder=1)
+axC.scatter(reg["beta_BioT"], reg["beta_FG_R13"],
+            s=7.2, color=SLATE, alpha=0.58, lw=0, zorder=2)
 
-h_sh = sub_fg[is_shbg_fg]
-axC.scatter(h_sh["beta_BioT"], h_sh["beta_FG_R13"],
-            s=20, facecolor=TEAL, edgecolor=NAVY, lw=0.58, zorder=4)
+if outl.any():
+    h_o = sub_fg[outl]
+    axC.errorbar(h_o["beta_BioT"], h_o["beta_FG_R13"],
+                 xerr=1.96 * h_o["se_BioT"], yerr=1.96 * h_o["se_FG_R13"],
+                 fmt="none", ecolor="#FDE68A", elinewidth=0.38, zorder=2)
+    axC.scatter(h_o["beta_BioT"], h_o["beta_FG_R13"],
+                s=19, facecolor="none", edgecolor=ORANGE, lw=0.88, zorder=4)
 
-b_fg_ivw  = float(r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]["b"].iloc[0])
-b_fg_nosh = float(r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "Excl. chr17 SHBG +-2Mb") & (r13_fwd["method"] == "IVW")]["b"].iloc[0])
-b_fg_wm   = float(r13_fwd[(r13_fwd["exposure"] == "Bioavailable T (F)") & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                          (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "Weighted median")]["b"].iloc[0])
-
-xmax_c = sub_fg["beta_BioT"].max() * 1.08
+xmax_c = float(sub_fg["beta_BioT"].max()) * 1.07
 xs_c = np.array([0.0, xmax_c])
-axC.plot(xs_c, b_fg_ivw * xs_c,  color=RED,  ls="-",  lw=1.35, zorder=5)
-axC.plot(xs_c, b_fg_nosh * xs_c, color=PLUM, ls="--", lw=1.20, zorder=5)
-axC.plot(xs_c, b_fg_wm * xs_c,   color=TEAL, ls="-.", lw=1.10, zorder=4)
+axC.plot(xs_c, b_ivw * xs_c,            color=RED,  ls="-",  lw=1.38, zorder=5)
+axC.plot(xs_c, b_wm * xs_c,             color=TEAL, ls="-.", lw=1.12, zorder=4)
+axC.plot(xs_c, int_egg + b_egger * xs_c, color=PLUM, ls="--", lw=1.12, zorder=4)
 
+ylim_c = max(0.072, float(np.nanmax(np.abs(sub_fg["beta_FG_R13"]))) * 1.12)
 axC.set_xlim(0, xmax_c)
-axC.set_ylim(-0.075, 0.075)
-axC.set_yticks([-0.06, -0.03, 0.00, 0.03, 0.06])
-axC.set_yticklabels([f"{MINUS}0.06", f"{MINUS}0.03", "0.00", "0.03", "0.06"])
+axC.set_ylim(-ylim_c, ylim_c)
+yt = np.arange(-np.floor(ylim_c / 0.03) * 0.03, np.floor(ylim_c / 0.03) * 0.03 + 1e-9, 0.03)
+axC.set_yticks(yt)
+axC.set_yticklabels([f"{MINUS}{abs(t):.2f}" if t < -1e-9 else f"{abs(t):.2f}" for t in yt])
 axC.set_xlabel("SNP effect on bioavailable T (SD)", fontsize=5.9, labelpad=3)
 axC.set_ylabel("SNP effect on FinnGen R13\ninsomnia (log-odds)", fontsize=5.9, labelpad=2.5)
-axC.set_title("Bioavailable T \u2192 FinnGen R13\n(137 SNPs, LOO 137/137)",
-              fontsize=6.1, fontweight="bold", color=NAVY, loc="left", pad=5, linespacing=1.18)
+
+loo_bio = r13_loo[r13_loo["exposure"] == "Bioavailable T (F)"]
+n_loo_sig = int((loo_bio["p"] < 0.05).sum())
+n_loo_tot = len(loo_bio)
+axC.set_title(f"Bioavailable T \u2192 FinnGen R13\n({len(sub_fg)} SNPs; LOO {n_loo_sig}/{n_loo_tot} $P$ < 0.05)",
+              fontsize=5.95, fontweight="bold", color=NAVY, loc="left", pad=5, linespacing=1.18)
 
 legC = [
-    Line2D([], [], color=RED,  ls="-",  lw=1.30, label="IVW (all SNPs)"),
-    Line2D([], [], color=PLUM, ls="--", lw=1.20, label="IVW (excl. SHBG)"),
-    Line2D([], [], color=TEAL, ls="-.", lw=1.10, label="Weighted median"),
-    Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY,
-           markersize=4.0, label="chr17 SHBG SNP"),
+    Line2D([], [], color=RED,  ls="-",  lw=1.35, label=f"IVW (OR = {float(r_ivw['OR']):.3f})"),
+    Line2D([], [], color=TEAL, ls="-.", lw=1.12, label=f"Weighted median ({float(r_wm['OR']):.3f})"),
+    Line2D([], [], color=PLUM, ls="--", lw=1.12, label=f"MR-Egger ({float(r_egg['OR']):.3f})"),
 ]
+if outl.any():
+    legC.append(Line2D([], [], marker="o", color="none", markerfacecolor="none", markeredgecolor=ORANGE,
+                       markeredgewidth=0.88, markersize=3.9, label=f"Heterogeneity outlier ($Q_i$ > 10.83)"))
 axC.legend(handles=legC, loc="upper right", frameon=True, facecolor="white",
-           edgecolor=LIGHT, framealpha=0.92, fontsize=5.0, handlelength=1.35, borderpad=0.25, labelspacing=0.18)
+           edgecolor=LIGHT, framealpha=0.92, fontsize=4.8, handlelength=1.35, borderpad=0.25, labelspacing=0.18)
 
 # ---- Bold panel letters (single row: A, B, C) -------------------------------
 fig.text(0.008, 0.968, "A", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
 fig.text(0.242, 0.968, "B", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
-fig.text(0.752, 0.968, "C", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
+fig.text(0.750, 0.968, "C", fontsize=10.8, fontweight="bold", color=NAVY, va="top", ha="left")
 
 save_standalone_and_a4(fig, OUT_DIR, "fig5_mr_remade")
+print(f"Saved data-driven Figure 5 ({len(sub_fg)} SNPs, UKB -> FinnGen R13 only).")

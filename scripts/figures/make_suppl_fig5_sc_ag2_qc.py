@@ -14,9 +14,10 @@ Panels (all built strictly from original data tables):
      (left) Mean |log FC| per tissue for testosterone vs insomnia (confirming
             no baseline inflation in the 1-donor adrenal pool);
      (right) Adrenal-cortex enrichment across 4 analytical sensitivity tests.
-  D. MR <-> AlphaGenome 2 Convergence: 24/26 cell-conditioned testosterone SNPs
-     directly overlap the MR instrument set (plotting MR |beta_exposure| vs
-     AlphaGenome 2 |log FC|).
+  D. MR <-> AlphaGenome 2 Convergence: cell-conditioned testosterone SNPs that
+     overlap the MR instrument set (female bioavailable / total testosterone,
+     1000G EUR r2 < 0.01, from 03_run_mr_finngen_r13.R), plotting MR
+     |beta_exposure| vs AlphaGenome 2 |log FC|.
 
 Outputs:
   - suppl_fig5_sc_ag2_qc_remade.pdf / .png / .svg
@@ -36,7 +37,7 @@ from _a4_helper import save_standalone_and_a4
 
 BASE = os.environ.get("SLEEP_MENOPAUSE_DIR", ".")
 AG_DIR = os.path.join(BASE, "alphagenome_variant_gene_celltype")
-MR_DIR = os.path.join(BASE, "mr_reproduction/results")
+MR_R13_CACHE = os.environ.get("MR_R13_CACHE_DIR", "./cache/mr_r13")
 OUT_DIR = os.path.join(BASE, "remade_figures")
 
 plt.rcParams.update({
@@ -99,7 +100,12 @@ ccn = pd.read_csv(os.path.join(MD_DIR, "cc_nominated_gene_multidonor.csv"))
 ccs = pd.read_csv(os.path.join(MD_DIR, "cc_variant_summary_multidonor.csv"))
 pred = pd.read_csv(os.path.join(AG_DIR, "variant_gene_celltype_predictions.csv"))
 cc_all = pd.read_csv(os.path.join(MD_DIR, "cc_scores_multidonor.csv"))
-harm = pd.read_csv(os.path.join(MR_DIR, "harmonised.tsv"), sep="\t")
+harm = pd.concat([
+    pd.read_csv(os.path.join(MR_R13_CACHE, f"univ_harm_{tag}_FG_R13.tsv"), sep="\t")
+      .rename(columns={f"beta_{tag}": "beta.exposure"})[["SNP", "beta.exposure"]]
+      .assign(exposure=lbl)
+    for tag, lbl in [("BioT", "Bioavailable T (F)"), ("TotalT", "Total T (F)")]
+], ignore_index=True).dropna(subset=["beta.exposure"])
 
 # =============================================================================
 # FIGURE LAYOUT (7.8 x 8.9 in)
@@ -327,10 +333,9 @@ axC2.set_title("Adrenal enrichment robustness\n(Fisher exact test vs insomnia)",
                fontsize=6.6, fontweight="bold", color=NAVY, loc="left", pad=4, linespacing=1.12)
 
 # =============================================================================
-# PANEL D: MR <-> AlphaGenome 2 Convergence (24/26 overlapping testosterone SNPs)
+# PANEL D: MR <-> AlphaGenome 2 Convergence (testosterone SNPs in MR r2 < 0.01)
 # =============================================================================
-# Take max |beta.exposure| across Total T & Bioavailable T in MR r2<0.3 for each overlapping SNP
-mr_t = harm[harm["clump_r2"] == 0.3].copy()
+mr_t = harm.copy()
 mr_t["abs_bx"] = mr_t["beta.exposure"].abs()
 mr_best = mr_t.sort_values("abs_bx", ascending=False).drop_duplicates("SNP")[["SNP", "abs_bx", "exposure"]]
 
@@ -391,7 +396,7 @@ axD.set_yticks([0.01, 0.05, 0.1, 0.5, 1.0])
 axD.set_yticklabels(["0.01", "0.05", "0.10", "0.50", "1.00"])
 axD.set_xlabel("Mendelian randomisation instrument effect on female testosterone (|$\u03b2_{\\mathrm{exposure}}$|, SD)", labelpad=3)
 axD.set_ylabel("AlphaGenome 2 top\ncell-type |log FC| (log scale)", labelpad=3)
-axD.set_title(f"MR \u2194 AlphaGenome 2 convergence ({len(ov)}/26 testosterone SNPs in MR $r^2$ < 0.3; steroid/endocrine & $\\it{{OPRL1}}$ loci highlighted)",
+axD.set_title(f"MR \u2194 AlphaGenome 2 convergence ({len(ov)}/{len(t_cc)} testosterone SNPs in MR instrument set, $r^2$ < 0.01; steroid/endocrine & $\\it{{OPRL1}}$ loci highlighted)",
               fontsize=6.9, fontweight="bold", color=NAVY, loc="left", pad=5)
 
 legD_h = [

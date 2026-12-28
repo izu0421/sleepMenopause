@@ -39,7 +39,7 @@ python reproduce_all.py --out outputs
 |------|------|----------|
 | [`data/h5ad/female_ovary_adrenal_ageing.h5ad`](data/h5ad/female_ovary_adrenal_ageing.h5ad) | 16.3 MB | **226,986 cleaned female single cells/nuclei** across HCA Ovary (13 donors), Breast (132 donors), and 11-female 4-study normal Adrenal Cortex (ZG/ZF/ZR) × 37 steroidogenic/receptor/marker genes + projected HCA UMAP (for live REML `lmer` / `MixedLM`). |
 | [`data/h5ad/female_endocrine_axis_demo.h5ad`](data/h5ad/female_endocrine_axis_demo.h5ad) | 12.7 MB | **1,660 cleaned female raw-UMI cells/nuclei** × 28,056 HGNC genes across AdrenalGland, Ovary, and Hypothalamus. |
-| `data/mr_snps/*.tsv.gz` | 0.22 MB | **18 cleaned 1000G-EUR harmonised MR SNP tables** (`Bioavailable T`, `Total T`, `SHBG`, `BMI`, `Cortisol` × FinnGen R13 & UK Biobank Female at `r² < 0.01` and `r² < 0.001`, 5 MVMR matrices, and Reverse MR). |
+| `data/mr_snps/*.tsv.gz` | 0.14 MB | **10 cleaned 1000G-EUR harmonised MR SNP tables** (UKB female `Bioavailable T` [170 SNPs] & `Total T` [271 SNPs] → FinnGen R13 `F5_INSOMNIA` at `r² < 0.01`, 5 FinnGen R13 MVMR matrices, Reverse MR, plus external CORNET Cortisol → Depression benchmark). |
 | `data/hca/` | 2.1 MB | Human Hormone Cell Atlas female receiving/producing reference tables (Fei et al., 2026). |
 | `data/alphagenome/` | 0.28 MB | Raw per-variant AlphaGenome 2 API scores across 45 lead variants × multi-donor female cell pools. |
 
@@ -60,11 +60,11 @@ sleepMenopause/
     ├── 01_population_age_sleep_comparison.py
     ├── 02_cohort_preprocessing_and_regression.Rmd
     ├── 03_hormone_cell_atlas_overview.R
-    ├── mr/                                   # Mendelian randomisation (Figure 5 & Suppl. Fig. 6)
-    │   ├── 01_run_mr_ukb_and_r12_validation.R
-    │   ├── 02_run_mrlap_ldsc_mvmr.py
+    ├── mr/                                   # Mendelian randomisation (Figure 5 & Extended Data Fig. 6)
     │   ├── 03_run_mr_finngen_r13.R
-    │   └── 04_run_r13_coloc_mvmr_ldsc.py
+    │   ├── 04_run_r13_coloc_mvmr_ldsc.py
+    │   ├── run_mr_pipeline.sh
+    │   └── requirements.txt
     ├── single_cell/                          # Single-cell & multi-donor adrenal atlas (Figure 6 & Suppl. Figs. 3, 7)
     │   ├── 01_run_ovary_breast_lmer.R
     │   ├── 02_process_female_adrenal_atlas.py
@@ -112,10 +112,9 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 ### Mendelian randomisation (`scripts/mr/`)
 | Script | Language | What it does | Manuscript |
 |--------|----------|--------------|------------|
-| `scripts/mr/01_run_mr_ukb_and_r12_validation.R` | R | Two-sample MR across female Bioavailable T, Total T, SHBG and BMI (Ruth et al. 2020; Neale UKB) vs sex-matched UKB Female/Male insomnia and FinnGen R12 using 1000G EUR (`r² < 0.001`, `10 Mb`, both-sides `r² ≥ 0.8` proxies), Burgess LD-correlated IVW (`r² < 0.3`), locus exclusions and reverse MR. | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/02_run_mrlap_ldsc_mvmr.py` | Python | Exact bivariate LDSC (`gcov_int` empirical overlap and `r_g`), `MRlap` overlap/Winner's-curse correction on UKB Female insomnia, and Sanderson–Windmeijer multivariable MR (`F_SW`). | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/03_run_mr_finngen_r13.R` | R | Two-sample FinnGen R13 `F5_INSOMNIA` MR (1000G EUR, `r² < 0.001`, both-sides `r² ≥ 0.8` proxies), MR-PRESSO (10,000 draws), leave-one-out IVW, SHBG/BMI pleiotropy exclusions, reverse MR and ±250 kb locus slicing for colocalisation. | Figure 5, Suppl. Fig. 6 |
-| `scripts/mr/04_run_r13_coloc_mvmr_ldsc.py` | Python | Exact `coloc.abf` across every instrument locus, FinnGen R13 female MVMR (`F_SW`), LDSC genetic correlation diagnostics, and independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13). | Figure 5, Suppl. Fig. 6 |
+| `scripts/mr/03_run_mr_finngen_r13.R` | R | Two-sample MR from UKB female hormone exposures to FinnGen R13 `F5_INSOMNIA` (1000G EUR, `P < 5e-8`, `r² < 0.01`, 10 Mb, bidirectional `r² ≥ 0.8` proxies, allele-aware multi-allelic matching), deterministic weighted median & MR-PRESSO (10,000 draws), leave-one-out IVW, reverse MR (`P < 5e-8` & `P < 1e-6`), and ±250 kb coloc slices. | Figure 5, Extended Data Fig. 6 |
+| `scripts/mr/04_run_r13_coloc_mvmr_ldsc.py` | Python | Self-contained HapMap3 bivariate LDSC (`r_g` and cross-trait intercepts across exposure–outcome and exposure–exposure pairs), covariance-aware Sanderson–Windmeijer multivariable MR (`F_SW`, `Q_A`) on FinnGen R13, and allele-matched per-locus `coloc.abf`. | Figure 5, Extended Data Fig. 6 |
+| `scripts/mr/run_mr_pipeline.sh` | Bash | End-to-end wrapper running `03_run_mr_finngen_r13.R` and `04_run_r13_coloc_mvmr_ldsc.py` live from scratch (`USE_CACHE=0`). | Figure 5, Extended Data Fig. 6 |
 
 ### Single-cell transcriptomics (`scripts/single_cell/`)
 | Script | Language | What it does | Manuscript |
@@ -141,7 +140,7 @@ hormone2phenotype run --hormone bioavailable_testosterone --phenotype insomnia -
 | `scripts/figures/make_suppl_fig3_hca.py` | Pan-tissue female `AR` expression, breast sensitivity and HCA overview | Suppl. Fig. 3 |
 | `scripts/figures/make_suppl_fig4_ag2_flow.py` | AlphaGenome2 testosterone-to-sleep pathway flow diagram | Suppl. Fig. 4 |
 | `scripts/figures/make_suppl_fig5_sc_ag2_qc.py` | Single-cell and AlphaGenome2 multi-donor concordance QC | Suppl. Fig. 5 |
-| `scripts/figures/make_suppl_fig6_mr_validation.py` | 6-panel female MR validation audit (FinnGen R13, UKB Female `MRlap`, LDSC, MVMR, reverse MR, UKB scatter, LOO) | Suppl. Fig. 6 |
+| `scripts/figures/make_suppl_fig6_mr_validation.py` | 4-panel FinnGen R13 MR sensitivity audit (bivariate LDSC, covariance-aware MVMR, bidirectional reverse MR, leave-one-out across 170 instruments) | Extended Data Fig. 6 |
 | `scripts/figures/make_suppl_fig7_adrenal_female.py` | 11-female 4-study adrenal cortical validation and age trajectories | Suppl. Fig. 7 |
 | `scripts/figures/make_suppl_fig8_cortisol_h2p.py` | `hormone2phenotype` CLI generalisability benchmark (CORNET cortisol → FinnGen R13 & UKB female depression, HCA reception & 11-female adrenal ZF) | Suppl. Fig. 8 |
 
@@ -158,8 +157,7 @@ All analysis and figure scripts read paths from environment variables with porta
 ```bash
 export SLEEP_MENOPAUSE_DIR="."                    # root containing input data & results
 export MR_RAW_DIR="./data/mr_raw"                 # external GWAS summary stats & HapMap3 LD scores
-export MR_CACHE_DIR="./cache/mr_validation"       # UKB / R12 MR intermediate cache
-export MR_R13_CACHE_DIR="./cache/mr_r13"          # FinnGen R13 MR & coloc cache
+export MR_R13_CACHE_DIR="./cache/mr_r13"          # FinnGen R13 MR & coloc working directory
 export ADRENAL_RAW_DIR="./data/adrenal_raw"       # raw female adrenal snRNA/scRNA files
 export PLINK_BIN="$(which plink)"                 # PLINK 1.9 binary
 export LD_EUR_BFILE="$HOME/.cache/mr_ld1kg/EUR"   # 1000G Phase 3 EUR PLINK fileset
@@ -172,7 +170,7 @@ Raw and participant-level data are **not** distributed with this repository for
 privacy and ethical reasons. Survey data were collected under the study's
 ethical approval. Public external resources used across the pipeline include:
 
-- **GWAS summary statistics:** Ruth et al. (2020) sex-stratified testosterone and SHBG (GWAS Catalog `GCST90012102`, `GCST90012112`, `GCST90012107`); Neale Lab UK Biobank round 2 female insomnia (`1200`) and BMI (`21001`); FinnGen R13 `F5_INSOMNIA`; MRC IEU 1000 Genomes Phase 3 EUR reference panel; 1000G EUR HapMap3 LD scores.
+- **GWAS summary statistics:** Ruth et al. (2020) sex-stratified testosterone and SHBG (GWAS Catalog `GCST90012102`, `GCST90012112`, `GCST90012107`); Neale Lab UK Biobank round 2 female BMI (`21001`) and depression (`20002_1286`); FinnGen R13 `F5_INSOMNIA` and `F5_DEPRESSIO`; CORNET (2021) morning plasma cortisol; MRC IEU 1000 Genomes Phase 3 EUR reference panel; 1000G EUR HapMap3 LD scores.
 - **Single-cell atlases:** Hormone Cell Atlas (Fei et al., 2026); ENCODE4 human adrenal snRNA-seq; Le Floch et al.; Kastriti et al. (2026); Iwahashi et al. (2024); HYPOMAP (Tadross et al., 2025).
 
 ## Requirements

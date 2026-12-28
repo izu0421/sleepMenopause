@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """
-FinnGen R13 Companion Analysis Suite:
-  1. Exact coloc.abf (Giambartolomei 2014 / Wallace coloc v5 exact formula,
-     sd_prior_quant = 0.15, sd_prior_cc = 0.20, p1=1e-4, p2=1e-4, p12=1e-5,
-     plus Zuber 2022 conditional colocalisation) at every Female Bioavailable T
-     and Female Total T instrument (+/-250 kb window) against FinnGen R13 F5_INSOMNIA.
-  2. Cross-checks colocalising loci against our AlphaGenome2 variant/gene tables
-     and annotates nearest genes via local GENCODE / Ensembl gene table if available.
-  3. MVMR on FinnGen R13 (BioT/TotalT + SHBG + BMI) with exact Sanderson-Windmeijer
-     conditional F-statistics (F_SW) and Q_A heterogeneity.
-  4. LDSC bivariate genetic correlation (r_g) & cross-trait intercept (gcov_int)
-     for Female BioT / Total T / SHBG / BMI vs FinnGen R13 F5_INSOMNIA.
-  5. Independent-cohort liability-scale meta-analysis: UKB Female + FinnGen R13!
+FinnGen R13 Companion Analysis Suite (UKB Female Exposures -> FinnGen R13 Insomnia only):
+  1. Bivariate LDSC (r_g and cross-trait intercept gcov_int) across UK Biobank
+     female exposures (BioT, Total T, SHBG, BMI) vs FinnGen R13 F5_INSOMNIA and
+     all UKB exposure-exposure pairs (for covariance-aware MVMR F_SW and Q_A).
+     Self-contained: reads GWAS files directly with zero within-cohort UKB insomnia
+     or MRlap dependency.
+  2. MVMR-IVW on FinnGen R13 (BioT/TotalT + SHBG +/- BMI) with covariance-aware
+     Sanderson-Windmeijer conditional F-statistics (F_SW) and Q_A.
+  3. Exact coloc.abf (Giambartolomei 2014 / Wallace coloc v5, allele-aware at
+     multi-allelic sites) across +/-250 kb windows around all Female BioT and
+     Total T instruments (r2 < 0.01) against FinnGen R13 F5_INSOMNIA.
 
-Outputs -> remade_figures/data_cache/mr_r13_{coloc,mvmr,ldsc,meta}.tsv
+Outputs -> remade_figures/data_cache/mr_r13_{ldsc,mvmr,coloc}.tsv
 """
 import os
 import glob
@@ -25,260 +24,131 @@ from scipy import stats
 from scipy.special import logsumexp
 
 BASE = os.environ.get("SLEEP_MENOPAUSE_DIR", ".")
-MR_DATA = os.path.join(BASE, "mr_reproduction/data")
+MR_DATA = os.environ.get("MR_DATA_DIR", os.path.join(BASE, "mr_reproduction/data"))
 RAW_DIR = os.environ.get("MR_RAW_DIR", "./data/mr_raw")
 CACHE_DIR = os.environ.get("MR_R13_CACHE_DIR", "./cache/mr_r13")
 OUT_DIR = os.path.join(BASE, "remade_figures/data_cache")
+os.makedirs(OUT_DIR, exist_ok=True)
+
+PALINDROMES = {("A", "T"), ("T", "A"), ("C", "G"), ("G", "C")}
+
+EXP_GWAS = {
+    "BioT":   ("ruth",  os.path.join(MR_DATA, "gwascat/GCST90012102_buildGRCh37.tsv.gz"), 188507.0, "Bioavailable T (F)"),
+    "TotalT": ("ruth",  os.path.join(MR_DATA, "gwascat/GCST90012112_buildGRCh37.tsv.gz"), 230454.0, "Total T (F)"),
+    "SHBG":   ("ruth",  os.path.join(RAW_DIR, "GCST90012107_shbg_female_GRCh37.tsv.gz"),  189473.0, "SHBG (F)"),
+    "BMI":    ("neale", os.path.join(RAW_DIR, "neale_21001_bmi_female.tsv.bgz"),          193570.0, "BMI (F)"),
+}
 
 
 # =============================================================================
-# 1. EXACT coloc.abf (Giambartolomei et al. 2014 / coloc v5.x)
+# 1. SELF-CONTAINED BIVARIATE LDSC (EXPOSURE-OUTCOME & EXPOSURE-EXPOSURE)
 # =============================================================================
-def log_diff(a, b):
-    """Compute log(exp(a) - exp(b)) safely for a >= b."""
-    if a <= b:
-        return -np.inf
-    return a + np.log1p(-np.exp(b - a))
+def load_hm3_panel():
+    ld_dir = os.path.join(RAW_DIR, "eur_w_ld_chr")
+    hm3 = pd.read_csv(os.path.join(ld_dir, "w_hm3.snplist"), sep=r"\s+")
+    hm3["A1"] = hm3["A1"].str.upper()
+    hm3["A2"] = hm3["A2"].str.upper()
+    is_pal = [((a1, a2) in PALINDROMES) for a1, a2 in zip(hm3["A1"], hm3["A2"])]
+    hm3 = hm3.loc[~np.array(is_pal)].copy()
+    ld_parts = []
+    M_total = 0.0
+    for c in range(1, 23):
+        ld_parts.append(pd.read_csv(os.path.join(ld_dir, f"{c}.l2.ldscore.gz"), sep="\t",
+                                    usecols=["CHR", "SNP", "BP", "MAF", "L2"]))
+        with open(os.path.join(ld_dir, f"{c}.l2.M_5_50")) as f:
+            M_total += float(f.read().strip())
+    panel = pd.concat(ld_parts, ignore_index=True).merge(hm3, on="SNP", how="inner")
+    mhc = (panel["CHR"] == 6) & (panel["BP"] >= 25_000_000) & (panel["BP"] <= 34_000_000)
+    panel = panel.loc[~mhc & (panel["MAF"] > 0.01)].sort_values(["CHR", "BP"]).reset_index(drop=True)
+    return panel, M_total
 
 
-def approx_bf_estimates(beta, varbeta, sd_prior):
-    """Wakefield (2009) exact log ABF: 0.5 * (log(1 - r) + r * z^2), r = W / (W + V)."""
-    W = sd_prior ** 2
-    r = W / (W + varbeta)
-    z = beta / np.sqrt(varbeta)
-    return 0.5 * (np.log(1.0 - r) + r * (z ** 2))
+def extract_hm3_z(kind, path, n_nom, panel, snp_to_idx, key_to_idx):
+    n_snps = len(panel)
+    z_arr = np.full(n_snps, np.nan, dtype=np.float64)
+    n_arr = np.full(n_snps, np.nan, dtype=np.float64)
+    a1_arr = panel["A1"].values
+    a2_arr = panel["A2"].values
 
-
-def coloc_abf_exact(b1, v1, b2, v2, snps, p1=1e-4, p2=1e-4, p12=1e-5,
-                    sd_prior1=0.15, sd_prior2=0.20):
-    """Exact replica of coloc::coloc.abf() for quantitative (sdY=1) vs case-control."""
-    l1 = approx_bf_estimates(b1, v1, sd_prior1)
-    l2 = approx_bf_estimates(b2, v2, sd_prior2)
-    lsum = l1 + l2
-
-    lH0 = 0.0
-    lH1 = math.log(p1) + float(logsumexp(l1))
-    lH2 = math.log(p2) + float(logsumexp(l2))
-    lH3 = math.log(p1) + math.log(p2) + log_diff(float(logsumexp(l1) + logsumexp(l2)), float(logsumexp(lsum)))
-    lH4 = math.log(p12) + float(logsumexp(lsum))
-
-    all_l = np.array([lH0, lH1, lH2, lH3, lH4])
-    pp = np.exp(all_l - logsumexp(all_l))
-    snp_pp_h4 = np.exp(lsum - logsumexp(lsum))
-    top_idx = int(np.argmax(snp_pp_h4))
-    return {
-        "nsnps": len(snps),
-        "PP.H0": pp[0], "PP.H1": pp[1], "PP.H2": pp[2], "PP.H3": pp[3], "PP.H4": pp[4],
-        "top_snp_H4": str(snps[top_idx]),
-        "top_snp_PP_H4": float(snp_pp_h4[top_idx]),
-    }
-
-
-def run_coloc_suite():
-    print("[1/4] Running exact coloc.abf across +/-250 kb instrument windows (FinnGen R13) ...")
-    fg = pd.read_csv(os.path.join(CACHE_DIR, "coloc_out_FG_R13.tsv.gz"), sep="\t")
-    fg = fg.drop_duplicates("SNP").set_index("SNP")
-
-    # Optional cross-reference with AlphaGenome2 contextualised genes/variants
-    ag_path = os.path.join(BASE, "alphagenome_variant_gene_celltype/variant_gene_celltype_contextualised.csv")
-    ag_map = {}
-    if os.path.exists(ag_path):
-        ag = pd.read_csv(ag_path)
-        if "rsid" in ag.columns and "gene" in ag.columns:
-            ag_map = ag.groupby("rsid")["gene"].apply(lambda s: ",".join(sorted(set(s.dropna().astype(str))))).to_dict()
-
-    all_rows = []
-    for exp_label, tag in [("Bioavailable T (F)", "BioT_F"), ("Total T (F)", "TotalT_F")]:
-        exp_df = pd.read_csv(os.path.join(CACHE_DIR, f"coloc_exp_{tag}.tsv.gz"), sep="\t")
-        exp_df["lead_chr"] = exp_df["lead_chr"].astype(str)
-        leads = exp_df[["lead", "lead_chr", "lead_pos"]].drop_duplicates().sort_values(["lead_chr", "lead_pos"])
-        # Assign locus IDs (500 kb merge window)
-        locus_id = 0
-        prev_c, prev_p = None, -10**9
-        loci = []
-        for _, r in leads.iterrows():
-            if r["lead_chr"] != prev_c or (r["lead_pos"] - prev_p) > 500_000:
-                locus_id += 1
-            loci.append(locus_id)
-            prev_c, prev_p = r["lead_chr"], r["lead_pos"]
-        leads["locus"] = loci
-        locus_map = dict(zip(leads["lead"], leads["locus"]))
-
-        for lead, grp in exp_df.groupby("lead", sort=False):
-            m = grp.join(fg, on="SNP", how="inner", rsuffix="_o")
-            if len(m) < 5:
-                continue
-            same = (m["effect_allele"] == m["effect_allele_o"]) & (m["other_allele"] == m["other_allele_o"])
-            flip = (m["effect_allele"] == m["other_allele_o"]) & (m["other_allele"] == m["effect_allele_o"])
-            m = m[same | flip].copy()
-            if len(m) < 5:
-                continue
-            b1 = m["beta"].to_numpy(dtype=float)
-            v1 = (m["se"].to_numpy(dtype=float)) ** 2
-            b2 = np.where(same.loc[m.index], m["beta_o"].to_numpy(dtype=float), -m["beta_o"].to_numpy(dtype=float))
-            v2 = (m["se_o"].to_numpy(dtype=float)) ** 2
-            ok = np.isfinite(b1) & np.isfinite(v1) & (v1 > 0) & np.isfinite(b2) & np.isfinite(v2) & (v2 > 0)
-            if ok.sum() < 5:
-                continue
-            c = coloc_abf_exact(b1[ok], v1[ok], b2[ok], v2[ok], m["SNP"].to_numpy()[ok])
-            h3, h4 = c["PP.H3"], c["PP.H4"]
-            cond_ratio = h4 / (h3 + h4) if (h3 + h4) > 0 else np.nan
-            conditional = bool(np.isfinite(cond_ratio) and cond_ratio > 0.8 and h3 < 0.2 and h4 < 0.2)
-            cat = ("strong (H4>0.8)" if h4 > 0.8 else
-                   "suggestive (H4>0.5)" if h4 > 0.5 else
-                   "moderate (H4>0.3)" if h4 > 0.3 else
-                   "conditional (Zuber)" if conditional else
-                   "distinct (H3>0.5)" if h3 > 0.5 else "inconclusive")
-            lead_row = grp.iloc[0]
-            all_rows.append({
-                "exposure": exp_label,
-                "locus": locus_map[lead],
-                "lead": lead,
-                "chr": str(lead_row["lead_chr"]),
-                "pos_grch37": int(lead_row["lead_pos"]),
-                "nsnps": c["nsnps"],
-                "H0": c["PP.H0"], "H1": c["PP.H1"], "H2": c["PP.H2"],
-                "H3": h3, "H4": h4,
-                "cond_ratio": cond_ratio,
-                "conditional": conditional,
-                "category": cat,
-                "top_snp_H4": c["top_snp_H4"],
-                "top_snp_PP_H4": c["top_snp_PP_H4"],
-                "ag2_genes": ag_map.get(lead, ag_map.get(c["top_snp_H4"], "")),
-                "min_fg_p": float(m["pval_o"].to_numpy(dtype=float)[ok].min()),
-            })
-
-    cdf = pd.DataFrame(all_rows).sort_values(["exposure", "H4"], ascending=[True, False])
-    cdf.to_csv(os.path.join(OUT_DIR, "mr_r13_coloc.tsv"), sep="\t", index=False)
-    for exp_label, g in cdf.groupby("exposure"):
-        print(f"  COLOC {exp_label}: windows={len(g)} | H4>0.8: {(g['H4']>0.8).sum()} | "
-              f"H4>0.5: {(g['H4']>0.5).sum()} | H4>0.3: {(g['H4']>0.3).sum()} | "
-              f"conditional: {g['conditional'].sum()} | H3>0.5: {(g['H3']>0.5).sum()}")
-        hits = g[(g["H4"] > 0.3) | (g["H3"] > 0.5) | g["conditional"]]
-        if len(hits):
-            print(hits[["lead", "chr", "pos_grch37", "nsnps", "H3", "H4", "cond_ratio", "category", "top_snp_H4", "min_fg_p", "ag2_genes"]].to_string(index=False))
-    return cdf
-
-
-# =============================================================================
-# 2. EXACT MVMR ON FINNGEN R13 WITH SANDERSON-WINDMEIJER CONDITIONAL F
-# =============================================================================
-def run_mvmr_r13():
-    print("\n[2/4] Running MVMR on FinnGen R13 F5_INSOMNIA (with exact F_SW) ...")
-    models = {
-        "BioT_SHBG":       ["BioT", "SHBG"],
-        "BioT_BMI":        ["BioT", "BMI"],
-        "BioT_SHBG_BMI":   ["BioT", "SHBG", "BMI"],
-        "TotalT_SHBG":     ["TotalT", "SHBG"],
-        "TotalT_SHBG_BMI": ["TotalT", "SHBG", "BMI"],
-    }
-    rows = []
-    for mn, exps in models.items():
-        df = pd.read_csv(os.path.join(CACHE_DIR, f"mvmr_r13_{mn}.tsv"), sep="\t")
-        need = ["beta_FG_R13", "se_FG_R13"] + [f"beta_{e}" for e in exps] + [f"se_{e}" for e in exps]
-        d = df.dropna(subset=need).copy()
-        d = d[(d["se_FG_R13"] > 0)]
-        for e in exps:
-            d = d[d[f"se_{e}"] > 0]
-        K = len(d)
-        L = len(exps)
-        if K <= L + 2:
-            continue
-        X = np.column_stack([d[f"beta_{e}"].to_numpy(dtype=float) for e in exps])
-        S = np.column_stack([d[f"se_{e}"].to_numpy(dtype=float) for e in exps])
-        y = d["beta_FG_R13"].to_numpy(dtype=float)
-        sy = d["se_FG_R13"].to_numpy(dtype=float)
-        w = 1.0 / (sy ** 2)
-
-        XtWX = (X.T * w) @ X
-        XtWy = (X.T * w) @ y
-        beta_hat = np.linalg.solve(XtWX, XtWy)
-        resid = y - X @ beta_hat
-        Q_A = float(np.sum(w * (resid ** 2)))
-        df_Q = K - L
-        Q_p = float(stats.chi2.sf(Q_A, df_Q))
-        phi = max(1.0, Q_A / df_Q)
-        cov = np.linalg.inv(XtWX) * phi
-        se_hat = np.sqrt(np.diag(cov))
-
-        # Sanderson-Windmeijer conditional F per exposure
-        f_sw = {}
-        for j, ej in enumerate(exps):
-            other = [k for k in range(L) if k != j]
-            X_o = X[:, other]
-            xj = X[:, j]
-            sj = S[:, j]
-            wj = 1.0 / (sj ** 2)
-            # First-stage IVW residualisation
-            delta = np.linalg.solve((X_o.T * wj) @ X_o, (X_o.T * wj) @ xj)
-            r_j = xj - X_o @ delta
-            v_j = sj ** 2 + np.sum((S[:, other] ** 2) * (delta ** 2), axis=1)
-            Q_xj = float(np.sum((r_j ** 2) / v_j))
-            f_sw[ej] = Q_xj / (K - L + 1)
-
-        for j, ej in enumerate(exps):
-            z = beta_hat[j] / se_hat[j]
-            p = float(2.0 * stats.norm.sf(abs(z)))
-            rows.append({
-                "model": mn, "exposure": ej, "outcome": "FinnGen R13 Insomnia",
-                "K": K, "b": beta_hat[j], "se": se_hat[j],
-                "OR": math.exp(beta_hat[j]),
-                "OR_lo": math.exp(beta_hat[j] - 1.96 * se_hat[j]),
-                "OR_hi": math.exp(beta_hat[j] + 1.96 * se_hat[j]),
-                "pval": p, "F_SW": f_sw[ej], "Q_A": Q_A, "Q_pval": Q_p,
-            })
-
-    mdf = pd.DataFrame(rows)
-    mdf.to_csv(os.path.join(OUT_DIR, "mr_r13_mvmr.tsv"), sep="\t", index=False)
-    print(mdf[["model", "exposure", "K", "OR", "OR_lo", "OR_hi", "pval", "F_SW", "Q_pval"]].to_string(index=False))
-    return mdf
-
-
-# =============================================================================
-# 3. LDSC BIVARIATE r_g & CROSS-TRAIT INTERCEPT (ZERO-OVERLAP PROOF ON R13)
-# =============================================================================
-def load_ld_scores():
-    dfs = [pd.read_csv(f, sep=r"\s+", compression="gzip", usecols=["SNP", "L2"])
-           for f in sorted(glob.glob(os.path.join(RAW_DIR, "eur_w_ld_chr", "*.l2.ldscore.gz")))]
-    ld = pd.concat(dfs, ignore_index=True)
-    ld = ld.drop_duplicates("SNP")
-    return ld[ld["L2"] > 0].set_index("SNP")
-
-
-def read_fg13_z_fast(path, N_val, hm3_idx):
-    """Fast single-pass streaming reader for FinnGen R13 HapMap3 Z-scores (~12s)."""
-    n_hm3 = len(hm3_idx)
-    z_arr = np.full(n_hm3, np.nan, dtype=np.float64)
-    n_arr = np.full(n_hm3, np.nan, dtype=np.float64)
-    a1_arr = np.empty(n_hm3, dtype=object)
-    a2_arr = np.empty(n_hm3, dtype=object)
-    with gzip.open(path, "rt") as f:
+    with gzip.open(path, "rt", errors="replace") as f:
         hdr = f.readline().rstrip("\n").split("\t")
-        i_ref = hdr.index("ref"); i_alt = hdr.index("alt"); i_rs = hdr.index("rsids")
-        i_b = hdr.index("beta"); i_se = hdr.index("sebeta")
-        for line in f:
-            parts = line.rstrip("\n").split("\t")
-            rs = parts[i_rs]
-            if not rs:
-                continue
-            idx = hm3_idx.get(rs)
-            if idx is None and "," in rs:
-                for tok in rs.split(","):
-                    idx = hm3_idx.get(tok)
-                    if idx is not None:
-                        break
-            if idx is None:
-                continue
-            try:
-                b = float(parts[i_b]); se = float(parts[i_se])
-                if se > 0 and math.isfinite(b):
-                    z_arr[idx] = b / se
-                    n_arr[idx] = N_val
-                    a1_arr[idx] = parts[i_alt].upper()
-                    a2_arr[idx] = parts[i_ref].upper()
-            except ValueError:
-                continue
-    return z_arr, n_arr, a1_arr, a2_arr
+        col = {h: i for i, h in enumerate(hdr)}
+        if kind == "ruth":
+            i_snp, i_ea, i_oa, i_b, i_se = (
+                col["variant_id"], col["effect_allele"], col["other_allele"],
+                col["beta"], col["standard_error"]
+            )
+            for line in f:
+                p = line.rstrip("\n").split("\t")
+                idx = snp_to_idx.get(p[i_snp])
+                if idx is None:
+                    continue
+                try:
+                    b = float(p[i_b]); se = float(p[i_se])
+                except ValueError:
+                    continue
+                if not (se > 0.0 and math.isfinite(b) and math.isfinite(se)):
+                    continue
+                ea = p[i_ea].upper(); oa = p[i_oa].upper()
+                if ea == a1_arr[idx] and oa == a2_arr[idx]:
+                    z_arr[idx] = b / se; n_arr[idx] = n_nom
+                elif ea == a2_arr[idx] and oa == a1_arr[idx]:
+                    z_arr[idx] = -b / se; n_arr[idx] = n_nom
+        elif kind == "neale":
+            i_v, i_lc, i_n, i_b, i_se = (
+                col["variant"], col["low_confidence_variant"],
+                col["n_complete_samples"], col["beta"], col["se"]
+            )
+            for line in f:
+                p = line.rstrip("\n").split("\t")
+                if p[i_lc] != "false":
+                    continue
+                vp = p[i_v].split(":")
+                if len(vp) != 4:
+                    continue
+                idx = key_to_idx.get(vp[0] + ":" + vp[1])
+                if idx is None:
+                    continue
+                try:
+                    b = float(p[i_b]); se = float(p[i_se]); nv = float(p[i_n])
+                except ValueError:
+                    continue
+                if not (se > 0.0 and math.isfinite(b) and math.isfinite(se)):
+                    continue
+                oa = vp[2].upper(); ea = vp[3].upper()
+                if ea == a1_arr[idx] and oa == a2_arr[idx]:
+                    z_arr[idx] = b / se; n_arr[idx] = nv
+                elif ea == a2_arr[idx] and oa == a1_arr[idx]:
+                    z_arr[idx] = -b / se; n_arr[idx] = nv
+        elif kind == "finngen":
+            i_rs, i_ref, i_alt, i_b, i_se = (
+                col["rsids"], col["ref"], col["alt"], col["beta"], col["sebeta"]
+            )
+            for line in f:
+                p = line.rstrip("\n").split("\t")
+                rs = p[i_rs]
+                if not rs:
+                    continue
+                idx = snp_to_idx.get(rs)
+                if idx is None and "," in rs:
+                    for tok in rs.split(","):
+                        idx = snp_to_idx.get(tok)
+                        if idx is not None:
+                            break
+                if idx is None:
+                    continue
+                try:
+                    b = float(p[i_b]); se = float(p[i_se])
+                except ValueError:
+                    continue
+                if not (se > 0.0 and math.isfinite(b) and math.isfinite(se)):
+                    continue
+                ea = p[i_alt].upper(); oa = p[i_ref].upper()
+                if ea == a1_arr[idx] and oa == a2_arr[idx]:
+                    z_arr[idx] = b / se; n_arr[idx] = n_nom
+                elif ea == a2_arr[idx] and oa == a1_arr[idx]:
+                    z_arr[idx] = -b / se; n_arr[idx] = n_nom
+    return z_arr, n_arr
 
 
 def ldsc_bivar_arrays(z1, n1, z2, n2, l2, M_ref, n_blocks=200):
@@ -317,7 +187,6 @@ def ldsc_bivar_arrays(z1, n1, z2, n2, l2, M_ref, n_blocks=200):
 
     rg = b12 / math.sqrt(max(b1 * b2, 1e-12)) if (b1 > 0 and b2 > 0) else np.nan
     edges = np.linspace(0, n_snps, n_blocks + 1, dtype=int)
-    # Fast delete-1 block jackknife using totals
     sw1, sx1, sy1, sxx1, sxy1 = np.sum(w1), np.sum(w1*x1), np.sum(w1*y1), np.sum(w1*x1*x1), np.sum(w1*x1*y1)
     sw2, sx2, sy2, sxx2, sxy2 = np.sum(w2), np.sum(w2*x2), np.sum(w2*y2), np.sum(w2*x2*x2), np.sum(w2*x2*y2)
     sw0, sx0, sy0, sxx0, sxy0 = np.sum(w12), np.sum(w12*x12), np.sum(w12*y12), np.sum(w12*x12*x12), np.sum(w12*x12*y12)
@@ -345,111 +214,262 @@ def ldsc_bivar_arrays(z1, n1, z2, n2, l2, M_ref, n_blocks=200):
     }
 
 
-def load_hm3_panel():
-    ld_dir = os.path.join(RAW_DIR, "eur_w_ld_chr")
-    palindromes = {("A", "T"), ("T", "A"), ("C", "G"), ("G", "C")}
-    hm3 = pd.read_csv(os.path.join(ld_dir, "w_hm3.snplist"), sep=r"\s+")
-    hm3["A1"] = hm3["A1"].str.upper()
-    hm3["A2"] = hm3["A2"].str.upper()
-    is_pal = [((a1, a2) in palindromes) for a1, a2 in zip(hm3["A1"], hm3["A2"])]
-    hm3 = hm3.loc[~np.array(is_pal)].copy()
-    ld_parts = []
-    M_total = 0.0
-    for c in range(1, 23):
-        ld_parts.append(pd.read_csv(os.path.join(ld_dir, f"{c}.l2.ldscore.gz"), sep="\t",
-                                    usecols=["CHR", "SNP", "BP", "MAF", "L2"]))
-        with open(os.path.join(ld_dir, f"{c}.l2.M_5_50")) as f:
-            M_total += float(f.read().strip())
-    panel = pd.concat(ld_parts, ignore_index=True).merge(hm3, on="SNP", how="inner")
-    mhc = (panel["CHR"] == 6) & (panel["BP"] >= 25_000_000) & (panel["BP"] <= 34_000_000)
-    panel = panel.loc[~mhc & (panel["MAF"] > 0.01)].sort_values(["CHR", "BP"]).reset_index(drop=True)
-    return panel, M_total
-
-
-def run_ldsc_and_meta():
-    print("\n[3/4] Running fast LDSC (r_g & gcov_int) against FinnGen R13 using cached HM3 Z-scores ...")
+def run_ldsc_r13():
+    print("[1/3] Running self-contained bivariate LDSC (UKB exposures vs FinnGen R13 + exposure-exposure covariance) ...")
     panel, M_ref = load_hm3_panel()
-    npz = np.load(os.path.join(os.environ.get("MR_CACHE_DIR", "./cache/mr_validation"), "hm3_zscores_all9.npz"), allow_pickle=True)
-    hm3_snps = panel["SNP"].values
-    hm3_a1 = panel["A1"].values
-    hm3_a2 = panel["A2"].values
     l2 = panel["L2"].to_numpy(dtype=np.float64)
-    hm3_idx = {str(s): i for i, s in enumerate(hm3_snps)}
+    snp_to_idx = {str(s): i for i, s in enumerate(panel["SNP"].values)}
+    key_to_idx = {f"{c}:{bp}": i for i, (c, bp) in enumerate(zip(panel["CHR"].values, panel["BP"].values))}
 
     meta_fg = pd.read_csv(os.path.join(CACHE_DIR, "finngen_meta.tsv"), sep="\t").set_index("outcome")
     n_fg13 = float(meta_fg.loc["FinnGen R13 Insomnia", "N"])
 
-    z_raw, n_fg, a1_fg, a2_fg = read_fg13_z_fast(os.path.join(RAW_DIR, "finngen_R13_F5_INSOMNIA.gz"), n_fg13, hm3_idx)
-    same = (a1_fg == hm3_a1) & (a2_fg == hm3_a2)
-    flip = (a1_fg == hm3_a2) & (a2_fg == hm3_a1)
-    z_fg13 = np.where(same, z_raw, np.where(flip, -z_raw, np.nan))
-    n_fg13_arr = np.where(same | flip, n_fg, np.nan)
-    print(f"  Aligned FinnGen R13 HM3 SNPs: {int(np.isfinite(z_fg13).sum())} (M_ref={M_ref:.0f})")
+    z_map, n_map = {}, {}
+    for tag, (kind, path, n_nom, lbl) in EXP_GWAS.items():
+        z, n = extract_hm3_z(kind, path, n_nom, panel, snp_to_idx, key_to_idx)
+        z_map[tag], n_map[tag] = z, n
+        print(f"  Aligned {lbl:20s}: {int(np.isfinite(z).sum()):,} HM3 SNPs")
+    z_fg, n_fg = extract_hm3_z("finngen", os.path.join(RAW_DIR, "finngen_R13_F5_INSOMNIA.gz"), n_fg13, panel, snp_to_idx, key_to_idx)
+    print(f"  Aligned FinnGen R13 Insomnia: {int(np.isfinite(z_fg).sum()):,} HM3 SNPs (M_ref={M_ref:.0f})")
 
-    ldsc_rows = []
-    for nm, tag in [
-        ("Bioavailable T (F)", "BioT"),
-        ("Total T (F)", "TotalT"),
-        ("SHBG (F)", "SHBG"),
-        ("BMI (F)", "BMI"),
-        ("UKB Insomnia (Female)", "UKB_Female"),
-        ("FinnGen R12 Insomnia", "FG_Insomnia"),
-        ("FinnGen R12 Sleep Dis.", "FG_Sleep"),
-    ]:
-        z_e = npz[f"Z_{tag}"].astype(np.float64)
-        n_e = npz[f"N_{tag}"].astype(np.float64)
-        res = ldsc_bivar_arrays(z_e, n_e, z_fg13, n_fg13_arr, l2, M_ref)
-        res["exposure"] = nm
-        res["outcome"] = "FinnGen R13 Insomnia"
-        ldsc_rows.append(res)
-    ldf = pd.DataFrame(ldsc_rows)
-    ldf.to_csv(os.path.join(OUT_DIR, "mr_r13_ldsc.tsv"), sep="\t", index=False)
-    print(ldf[["exposure", "n_hm3_snps", "h2_exp", "h2_out", "rg", "rg_se", "rg_p", "gcov_int", "gcov_int_se", "gcov_int_p"]].to_string(index=False))
-
-    # [4/4] Independent-cohort liability-scale meta-analysis: UKB Female (MRlap-corrected) + FinnGen R13
-    print("\n[4/4] Independent-cohort liability-scale meta-analysis (UKB Female + FinnGen R13) ...")
-    # Convert log-OR (FinnGen R13) to standardized liability SD: beta_liab = beta_logOR * sqrt(3)/pi ~ beta_logOR / 1.8138
-    # Convert UKB Female 3-level ordinal (0/1/2, SD_y = 0.722, using our exact MRlap-corrected beta_SD from mr_validation_mrlap.tsv)
-    r13_fwd = pd.read_csv(os.path.join(OUT_DIR, "mr_r13_forward.tsv"), sep="\t")
-    mrlap = pd.read_csv(os.path.join(OUT_DIR, "mr_validation_mrlap.tsv"), sep="\t")
-    meta_rows = []
-    # Logistic latent SD = pi / sqrt(3) = 1.8138 (equivalently probit ~ 1.6-1.81; use exact Lee/probit conversion via K=phi_fg13)
-    # Standard probit-to-logistic factor = pi/sqrt(3) = 1.813799; also check Lee 2012 K*(1-K)/z_K^2 scale
-    # Wait: logistic regression beta is on log-odds scale where latent logistic variance = pi^2/3, so 1 SD of latent liability = beta / (pi/sqrt(3))
-    scale_logit = math.pi / math.sqrt(3.0)
-    for exp_nm, tag in [("Bioavailable T (F)", "BioT"), ("Total T (F)", "TotalT"), ("SHBG (F)", "SHBG")]:
-        fg_r = r13_fwd[(r13_fwd["exposure"] == exp_nm) & (r13_fwd["outcome"] == "FinnGen R13 Insomnia") &
-                       (r13_fwd["clump_r2"] == 0.001) & (r13_fwd["subset"] == "All") & (r13_fwd["method"] == "IVW")]
-        ukb_r = mrlap[(mrlap["exposure"] == exp_nm) & (mrlap["outcome"] == "UKB Insomnia (Female)")]
-        if len(fg_r) == 0 or len(ukb_r) == 0:
-            continue
-        b_fg = float(fg_r["b"].iloc[0]) / scale_logit
-        se_fg = float(fg_r["se"].iloc[0]) / scale_logit
-        # MRlap-corrected standardized UKB Female effect (alpha_mrlap_std, se_mrlap_std)
-        b_ukb = float(ukb_r["alpha_mrlap_std"].iloc[0])
-        se_ukb = float(ukb_r["se_mrlap_std"].iloc[0])
-
-        w_fg, w_ukb = 1.0 / (se_fg ** 2), 1.0 / (se_ukb ** 2)
-        b_meta = (w_fg * b_fg + w_ukb * b_ukb) / (w_fg + w_ukb)
-        se_meta = math.sqrt(1.0 / (w_fg + w_ukb))
-        p_meta = float(2.0 * stats.norm.sf(abs(b_meta / se_meta)))
-        Q_het = w_fg * (b_fg - b_meta) ** 2 + w_ukb * (b_ukb - b_meta) ** 2
-        Q_p = float(stats.chi2.sf(Q_het, 1))
-        meta_rows.append({
-            "exposure": exp_nm,
-            "b_ukb_liab": b_ukb, "se_ukb_liab": se_ukb, "p_ukb": float(2.0 * stats.norm.sf(abs(b_ukb / se_ukb))),
-            "b_fg13_liab": b_fg, "se_fg13_liab": se_fg, "p_fg13": float(fg_r["pval"].iloc[0]),
-            "b_meta_liab": b_meta, "se_meta_liab": se_meta,
-            "lo_meta": b_meta - 1.96 * se_meta, "hi_meta": b_meta + 1.96 * se_meta,
-            "p_meta": p_meta, "Q_het": Q_het, "Q_het_p": Q_p,
+    rows = []
+    # Exposure vs FinnGen R13 Insomnia
+    for tag in ["BioT", "TotalT", "SHBG", "BMI"]:
+        res = ldsc_bivar_arrays(z_map[tag], n_map[tag], z_fg, n_fg, l2, M_ref)
+        res.update({
+            "pair_type": "exposure_outcome",
+            "tag1": tag, "tag2": "FG_R13",
+            "exposure": EXP_GWAS[tag][3], "outcome": "FinnGen R13 Insomnia",
         })
-    mtdf = pd.DataFrame(meta_rows)
-    mtdf.to_csv(os.path.join(OUT_DIR, "mr_r13_meta.tsv"), sep="\t", index=False)
-    print(mtdf[["exposure", "b_ukb_liab", "p_ukb", "b_fg13_liab", "p_fg13", "b_meta_liab", "lo_meta", "hi_meta", "p_meta", "Q_het_p"]].to_string(index=False))
+        rows.append(res)
+
+    # Exposure-exposure LDSC intercepts (UK Biobank sample covariance for MVMR F_SW and Q_A)
+    exp_tags = ["BioT", "TotalT", "SHBG", "BMI"]
+    ee_cov = {}
+    for i in range(len(exp_tags)):
+        for j in range(i + 1, len(exp_tags)):
+            t1, t2 = exp_tags[i], exp_tags[j]
+            res = ldsc_bivar_arrays(z_map[t1], n_map[t1], z_map[t2], n_map[t2], l2, M_ref)
+            res.update({
+                "pair_type": "exposure_exposure",
+                "tag1": t1, "tag2": t2,
+                "exposure": EXP_GWAS[t1][3], "outcome": EXP_GWAS[t2][3],
+            })
+            rows.append(res)
+            ee_cov[(t1, t2)] = ee_cov[(t2, t1)] = float(res["gcov_int"])
+
+    ldf = pd.DataFrame(rows)
+    ldf.to_csv(os.path.join(OUT_DIR, "mr_r13_ldsc.tsv"), sep="\t", index=False)
+    print(ldf[["pair_type", "exposure", "outcome", "rg", "rg_se", "rg_p", "gcov_int", "gcov_int_se", "gcov_int_p"]].to_string(index=False))
+    return ldf, ee_cov
+
+
+# =============================================================================
+# 2. COVARIANCE-AWARE MVMR ON FINNGEN R13 (SANDERSON-WINDMEIJER F_SW & Q_A)
+# =============================================================================
+def sw_conditional_F(X, S, R, k, n_iter=50):
+    K, L = X.shape
+    other = [m for m in range(L) if m != k]
+    Xo, xk = X[:, other], X[:, k]
+    w = 1.0 / (S[:, k] ** 2)
+    delta = np.linalg.solve((Xo.T * w) @ Xo, (Xo.T * w) @ xk)
+    for _ in range(n_iter):
+        c = np.zeros(L); c[k] = 1.0; c[other] = -delta
+        Sc = S * c[None, :]
+        v = np.maximum(np.sum((Sc @ R) * Sc, axis=1), 1e-12)
+        d_new = np.linalg.solve((Xo.T / v) @ Xo, (Xo.T / v) @ xk)
+        if np.max(np.abs(d_new - delta)) < 1e-10:
+            delta = d_new
+            break
+        delta = d_new
+    c = np.zeros(L); c[k] = 1.0; c[other] = -delta
+    Sc = S * c[None, :]
+    v = np.maximum(np.sum((Sc @ R) * Sc, axis=1), 1e-12)
+    return float(np.sum((xk - Xo @ delta) ** 2 / v) / (K - L + 1))
+
+
+def run_mvmr_r13(ee_cov):
+    print("\n[2/3] Running MVMR-IVW on FinnGen R13 F5_INSOMNIA (covariance-aware F_SW, Q_A) ...")
+    models = {
+        "BioT_SHBG":       ["BioT", "SHBG"],
+        "BioT_BMI":        ["BioT", "BMI"],
+        "BioT_SHBG_BMI":   ["BioT", "SHBG", "BMI"],
+        "TotalT_SHBG":     ["TotalT", "SHBG"],
+        "TotalT_SHBG_BMI": ["TotalT", "SHBG", "BMI"],
+    }
+    rows = []
+    for mn, exps in models.items():
+        df = pd.read_csv(os.path.join(CACHE_DIR, f"mvmr_r13_{mn}.tsv"), sep="\t")
+        need = ["beta_FG_R13", "se_FG_R13"] + [f"beta_{e}" for e in exps] + [f"se_{e}" for e in exps]
+        d = df.dropna(subset=need).copy()
+        d = d[(d["se_FG_R13"] > 0)]
+        for e in exps:
+            d = d[d[f"se_{e}"] > 0]
+        K, L = len(d), len(exps)
+        if K <= L + 2:
+            continue
+        X = np.column_stack([d[f"beta_{e}"].to_numpy(dtype=float) for e in exps])
+        S = np.column_stack([d[f"se_{e}"].to_numpy(dtype=float) for e in exps])
+        y = d["beta_FG_R13"].to_numpy(dtype=float)
+        sy = d["se_FG_R13"].to_numpy(dtype=float)
+        w = 1.0 / (sy ** 2)
+
+        R = np.eye(L)
+        for a, ta in enumerate(exps):
+            for b, tb in enumerate(exps):
+                if a != b:
+                    R[a, b] = ee_cov[(ta, tb)]
+
+        XtWX = (X.T * w) @ X
+        XtWy = (X.T * w) @ y
+        beta_hat = np.linalg.solve(XtWX, XtWy)
+        resid = y - X @ beta_hat
+        Q_ivw = float(np.sum(w * (resid ** 2)))
+        df_Q = K - L
+        phi = max(1.0, Q_ivw / df_Q)
+        se_hat = np.sqrt(np.diag(np.linalg.inv(XtWX) * phi))
+
+        Sb = S * beta_hat[None, :]
+        var_A = sy ** 2 + np.sum((Sb @ R) * Sb, axis=1)
+        Q_A = float(np.sum(resid ** 2 / var_A))
+        Q_A_p = float(stats.chi2.sf(Q_A, df_Q))
+
+        f_sw = {ej: sw_conditional_F(X, S, R, j) for j, ej in enumerate(exps)}
+
+        for j, ej in enumerate(exps):
+            z = beta_hat[j] / se_hat[j]
+            p = float(2.0 * stats.norm.sf(abs(z)))
+            rows.append({
+                "model": mn, "exposure": ej, "outcome": "FinnGen R13 Insomnia",
+                "K": K, "b": beta_hat[j], "se": se_hat[j],
+                "OR": math.exp(beta_hat[j]),
+                "OR_lo": math.exp(beta_hat[j] - 1.96 * se_hat[j]),
+                "OR_hi": math.exp(beta_hat[j] + 1.96 * se_hat[j]),
+                "pval": p, "F_SW": f_sw[ej],
+                "Q_ivw": Q_ivw, "Q_ivw_pval": float(stats.chi2.sf(Q_ivw, df_Q)),
+                "Q_A": Q_A, "Q_pval": Q_A_p,
+                "rho_exposures": ";".join(f"{R[a, b]:.3f}" for a in range(L) for b in range(a + 1, L)),
+            })
+
+    mdf = pd.DataFrame(rows)
+    mdf.to_csv(os.path.join(OUT_DIR, "mr_r13_mvmr.tsv"), sep="\t", index=False)
+    print(mdf[["model", "exposure", "K", "OR", "OR_lo", "OR_hi", "pval", "F_SW", "Q_pval"]].to_string(index=False))
+    return mdf
+
+
+# =============================================================================
+# 3. EXACT coloc.abf (Giambartolomei et al. 2014 / coloc v5.x)
+# =============================================================================
+def log_diff(a, b):
+    if a <= b:
+        return -np.inf
+    return a + np.log1p(-np.exp(b - a))
+
+
+def approx_bf_estimates(beta, varbeta, sd_prior):
+    W = sd_prior ** 2
+    r = W / (W + varbeta)
+    z = beta / np.sqrt(varbeta)
+    return 0.5 * (np.log(1.0 - r) + r * (z ** 2))
+
+
+def coloc_abf_exact(b1, v1, b2, v2, snps, p1=1e-4, p2=1e-4, p12=1e-5,
+                    sd_prior1=0.15, sd_prior2=0.20):
+    l1 = approx_bf_estimates(b1, v1, sd_prior1)
+    l2 = approx_bf_estimates(b2, v2, sd_prior2)
+    lsum = l1 + l2
+    lH0 = 0.0
+    lH1 = math.log(p1) + float(logsumexp(l1))
+    lH2 = math.log(p2) + float(logsumexp(l2))
+    lH3 = math.log(p1) + math.log(p2) + log_diff(float(logsumexp(l1) + logsumexp(l2)), float(logsumexp(lsum)))
+    lH4 = math.log(p12) + float(logsumexp(lsum))
+    all_l = np.array([lH0, lH1, lH2, lH3, lH4])
+    pp = np.exp(all_l - logsumexp(all_l))
+    snp_pp_h4 = np.exp(lsum - logsumexp(lsum))
+    top_idx = int(np.argmax(snp_pp_h4))
+    return {
+        "nsnps": len(snps),
+        "PP.H0": pp[0], "PP.H1": pp[1], "PP.H2": pp[2], "PP.H3": pp[3], "PP.H4": pp[4],
+        "top_snp_H4": str(snps[top_idx]),
+        "top_snp_PP_H4": float(snp_pp_h4[top_idx]),
+    }
+
+
+def run_coloc_suite():
+    print("\n[3/3] Running exact allele-matched coloc.abf across +/-250 kb instrument windows (FinnGen R13) ...")
+    fg = pd.read_csv(os.path.join(CACHE_DIR, "coloc_out_FG_R13.tsv.gz"), sep="\t").set_index("SNP")
+    ag_path = os.path.join(BASE, "alphagenome_variant_gene_celltype/variant_gene_celltype_contextualised.csv")
+    ag_map = {}
+    if os.path.exists(ag_path):
+        ag = pd.read_csv(ag_path)
+        if "rsid" in ag.columns and "gene" in ag.columns:
+            ag_map = ag.groupby("rsid")["gene"].apply(lambda s: ",".join(sorted(set(s.dropna().astype(str))))).to_dict()
+
+    all_rows = []
+    for exp_label, tag in [("Bioavailable T (F)", "BioT_F"), ("Total T (F)", "TotalT_F")]:
+        exp_df = pd.read_csv(os.path.join(CACHE_DIR, f"coloc_exp_{tag}.tsv.gz"), sep="\t")
+        exp_df["lead_chr"] = exp_df["lead_chr"].astype(str)
+        leads = exp_df[["lead", "lead_chr", "lead_pos"]].drop_duplicates().sort_values(["lead_chr", "lead_pos"])
+        locus_id, prev_c, prev_p, loci = 0, None, -10**9, []
+        for _, r in leads.iterrows():
+            if r["lead_chr"] != prev_c or (r["lead_pos"] - prev_p) > 500_000:
+                locus_id += 1
+            loci.append(locus_id)
+            prev_c, prev_p = r["lead_chr"], r["lead_pos"]
+        leads["locus"] = loci
+        locus_map = dict(zip(leads["lead"], leads["locus"]))
+
+        for lead, grp in exp_df.groupby("lead", sort=False):
+            m = grp.merge(fg, left_on="SNP", right_index=True, how="inner", suffixes=("", "_o")).reset_index(drop=True)
+            if len(m) < 5:
+                continue
+            same = (m["effect_allele"] == m["effect_allele_o"]) & (m["other_allele"] == m["other_allele_o"])
+            flip = (m["effect_allele"] == m["other_allele_o"]) & (m["other_allele"] == m["effect_allele_o"])
+            m = m[same | flip].copy()
+            m = m[~m["SNP"].duplicated()].reset_index(drop=True)
+            if len(m) < 5:
+                continue
+            same = (m["effect_allele"] == m["effect_allele_o"]) & (m["other_allele"] == m["other_allele_o"])
+            b1 = m["beta"].to_numpy(dtype=float)
+            v1 = (m["se"].to_numpy(dtype=float)) ** 2
+            b2 = np.where(same, m["beta_o"].to_numpy(dtype=float), -m["beta_o"].to_numpy(dtype=float))
+            v2 = (m["se_o"].to_numpy(dtype=float)) ** 2
+            ok = np.isfinite(b1) & np.isfinite(v1) & (v1 > 0) & np.isfinite(b2) & np.isfinite(v2) & (v2 > 0)
+            if ok.sum() < 5:
+                continue
+            c = coloc_abf_exact(b1[ok], v1[ok], b2[ok], v2[ok], m["SNP"].to_numpy()[ok])
+            h3, h4 = c["PP.H3"], c["PP.H4"]
+            cond_ratio = h4 / (h3 + h4) if (h3 + h4) > 0 else np.nan
+            conditional = bool(np.isfinite(cond_ratio) and cond_ratio > 0.8 and h3 < 0.2 and h4 < 0.2)
+            cat = ("strong (H4>0.8)" if h4 > 0.8 else
+                   "suggestive (H4>0.5)" if h4 > 0.5 else
+                   "moderate (H4>0.3)" if h4 > 0.3 else
+                   "conditional (H4/(H3+H4)>0.8)" if conditional else
+                   "distinct (H3>0.5)" if h3 > 0.5 else "inconclusive")
+            lead_row = grp.iloc[0]
+            all_rows.append({
+                "exposure": exp_label, "locus": locus_map[lead], "lead": lead,
+                "chr": str(lead_row["lead_chr"]), "pos_grch37": int(lead_row["lead_pos"]),
+                "nsnps": c["nsnps"], "H0": c["PP.H0"], "H1": c["PP.H1"], "H2": c["PP.H2"],
+                "H3": h3, "H4": h4, "cond_ratio": cond_ratio, "conditional": conditional,
+                "category": cat, "top_snp_H4": c["top_snp_H4"], "top_snp_PP_H4": c["top_snp_PP_H4"],
+                "ag2_genes": ag_map.get(lead, ag_map.get(c["top_snp_H4"], "")),
+                "min_fg_p": float(m["pval_o"].to_numpy(dtype=float)[ok].min()),
+            })
+
+    cdf = pd.DataFrame(all_rows).sort_values(["exposure", "H4"], ascending=[True, False])
+    cdf.to_csv(os.path.join(OUT_DIR, "mr_r13_coloc.tsv"), sep="\t", index=False)
+    for exp_label, g in cdf.groupby("exposure"):
+        print(f"  COLOC {exp_label}: windows={len(g)} | H4>0.8: {(g['H4']>0.8).sum()} | "
+              f"H4>0.5: {(g['H4']>0.5).sum()} | H4>0.3: {(g['H4']>0.3).sum()}")
+        hits = g[(g["H4"] > 0.3) | (g["H3"] > 0.5)]
+        if len(hits):
+            print(hits[["lead", "chr", "pos_grch37", "nsnps", "H3", "H4", "category", "top_snp_H4"]].to_string(index=False))
+    return cdf
 
 
 if __name__ == "__main__":
+    _, ee_cov = run_ldsc_r13()
+    run_mvmr_r13(ee_cov)
     run_coloc_suite()
-    run_mvmr_r13()
-    run_ldsc_and_meta()
-    print("\nAll FinnGen R13 coloc, MVMR, LDSC, and meta-analysis outputs saved!")
+    print("\nAll FinnGen R13 LDSC, MVMR, and coloc outputs saved!")
