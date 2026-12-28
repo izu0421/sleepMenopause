@@ -16,12 +16,18 @@
 *.fam
 dt/
 dt_out/
-data/
 cache/
 results/
 
-# Exception: curated hormone->gene definition table shared with the manuscript
+# Exceptions: curated public (non-participant) inputs for 1-click zero-cache reproduction
 !HCA_Sub2_Table2C_hormones_v1.0.6_20260106_edited_testosterone_process.csv
+!data/
+!data/**
+!data/h5ad/*.h5ad
+!data/mr_snps/*.tsv.gz
+!data/hca/*.csv
+!data/hca/*.csv.gz
+!data/alphagenome/*.csv
 
 # ---- Large / derived outputs ----
 *.zip

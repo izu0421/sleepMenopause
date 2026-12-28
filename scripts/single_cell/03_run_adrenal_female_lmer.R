@@ -8,9 +8,31 @@ suppressPackageStartupMessages({
   library(nlme)
 })
 
+base_dir <- Sys.getenv("SLEEP_MENOPAUSE_DIR", ".")
 in_cells <- file.path(Sys.getenv("SC_TMP_DIR", tempdir()), "adrenal_female_cells_lme.csv")
-out_dir  <- file.path(Sys.getenv("SLEEP_MENOPAUSE_DIR", "."), "remade_figures/data_cache")
-comp_csv <- file.path(out_dir, "adrenal_female_donor_composition.csv")
+out_dir  <- file.path(base_dir, "outputs")
+dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
+
+# Extract live from bundled cleaned `.h5ad` (zero caching) if CSV was not pre-extracted
+h5_path <- file.path(base_dir, "data/h5ad/female_ovary_adrenal_ageing.h5ad")
+if (!file.exists(in_cells) && file.exists(h5_path)) {
+  py_bin <- Sys.getenv("PYTHON_BIN", Sys.which("python3"))
+  py_file <- tempfile(fileext = ".py")
+  writeLines(c(
+    "import anndata as ad, pandas as pd",
+    sprintf("a = ad.read_h5ad(%s)", shQuote(h5_path)),
+    "genes = ['STAR','CYP11A1','CYP17A1','CYB5A','HSD3B2','SULT2A1','AKR1C3','CYP11B1','CYP21A2','CYP11B2','AR']",
+    "sub = a[a.obs['tissue'].astype(str) == 'AdrenalGland']",
+    "df = sub.obs[['donor_id','study','assay','age','menopause','zone']].copy()",
+    "df['age_group'] = df['menopause'].astype(str)",
+    "X = sub[:, genes].X.toarray()",
+    "for i, g in enumerate(genes): df[g] = X[:, i]",
+    sprintf("df.to_csv(%s, index=False)", shQuote(in_cells))
+  ), py_file)
+  status <- system2(py_bin, shQuote(py_file))
+  unlink(py_file)
+  if (status != 0) stop("Failed to extract Adrenal cells from ", h5_path)
+}
 
 dt <- fread(in_cells)
 dt[, age_ge50 := as.integer(age_group == ">=50")]
@@ -134,9 +156,14 @@ for (coh in c("All_11F_binary", "All_11F_per10y", "Adult_9F_ge25_binary")) {
         nrows = 100)
 }
 
-# Composition test (ZR % of cortex vs age & menopause)
+# Composition test (ZR % of cortex vs age & menopause) computed live from dt
 cat("\n=== CORTICAL COMPOSITION TEST (ZR % of cortex across 11 females) ===\n")
-comp <- fread(comp_csv)
+comp <- dt[, .(
+  n_cortex = .N,
+  pct_ZG_of_cortex = 100.0 * mean(zone == "ZG"),
+  pct_ZF_of_cortex = 100.0 * mean(zone == "ZF"),
+  pct_ZR_of_cortex = 100.0 * mean(zone == "ZR")
+), by = .(donor_id, assay, age, age_group)]
 comp[, age_ge50 := as.integer(age_group == ">=50")]
 comp[, age_dec  := age / 10.0]
 comp[, is_snrna := as.integer(assay == "snRNA")]

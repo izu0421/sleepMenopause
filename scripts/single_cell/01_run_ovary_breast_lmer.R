@@ -61,8 +61,36 @@ fit_one <- function(df, tissue, cell_type, assay, gene, note = "all_donors") {
   )
 }
 
-ov <- fread(file.path(Sys.getenv("SC_TMP_DIR", tempdir()), "ovary_cells_lme.csv"))
-br <- fread(file.path(Sys.getenv("SC_TMP_DIR", tempdir()), "breast_cells_lme.csv"))
+tmp_dir <- Sys.getenv("SC_TMP_DIR", tempdir())
+ov_csv  <- file.path(tmp_dir, "ovary_cells_lme.csv")
+br_csv  <- file.path(tmp_dir, "breast_cells_lme.csv")
+
+# Extract live from bundled cleaned `.h5ad` (zero caching) if CSVs were not pre-extracted
+h5_path <- file.path(base_dir, "data/h5ad/female_ovary_adrenal_ageing.h5ad")
+if ((!file.exists(ov_csv) || !file.exists(br_csv)) && file.exists(h5_path)) {
+  py_bin <- Sys.getenv("PYTHON_BIN", Sys.which("python3"))
+  py_file <- tempfile(fileext = ".py")
+  writeLines(c(
+    "import anndata as ad, pandas as pd",
+    sprintf("a = ad.read_h5ad(%s)", shQuote(h5_path)),
+    "genes = ['STAR','CYP11A1','CYP17A1','CYB5A','HSD3B2','AKR1C3','AR']",
+    "def dump(t, outp):",
+    "    sub = a[a.obs['tissue'].astype(str) == t]",
+    "    df = sub.obs[['donor_id','menopause','cell_type','assay']].copy()",
+    "    df['celltype_level1'] = df['cell_type'].astype(str)",
+    "    df['suspension_type'] = df['assay'].astype(str).map({'snRNA':'nucleus','scRNA':'cell'})",
+    "    X = sub[:, genes].X.toarray()",
+    "    for i, g in enumerate(genes): df[g] = X[:, i]",
+    "    df.to_csv(outp, index=False)",
+    sprintf("dump('Ovary', %s)", shQuote(ov_csv)),
+    sprintf("dump('Breast', %s)", shQuote(br_csv))
+  ), py_file)
+  status <- system2(py_bin, shQuote(py_file))
+  unlink(py_file)
+  if (status != 0) stop("Failed to extract Ovary/Breast cells from ", h5_path)
+}
+ov <- fread(ov_csv)
+br <- fread(br_csv)
 
 res <- list()
 genes_ov <- c("STAR", "CYP11A1", "CYP17A1", "CYB5A", "HSD3B2", "AKR1C3", "AR")

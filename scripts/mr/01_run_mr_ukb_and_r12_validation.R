@@ -24,9 +24,9 @@ set.seed(2026)
 options(datatable.showProgress = FALSE)
 
 BASE_DIR   <- Sys.getenv("SLEEP_MENOPAUSE_DIR", ".")
-MR_DATA    <- file.path(BASE_DIR, "mr_reproduction/data")
 RAW_DIR    <- Sys.getenv("MR_RAW_DIR", "./data/mr_raw")
-CACHE_DIR  <- Sys.getenv("MR_CACHE_DIR", "./cache/mr_validation")
+MR_DATA    <- Sys.getenv("MR_GWASCAT_DIR", RAW_DIR)
+CACHE_DIR  <- Sys.getenv("MR_WORK_DIR", tempdir())
 OUT_DIR    <- file.path(BASE_DIR, "remade_figures/data_cache")
 dir.create(CACHE_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_DIR,   showWarnings = FALSE, recursive = TRUE)
@@ -96,7 +96,7 @@ exp_specs <- list(
 )
 
 clump_rds <- file.path(CACHE_DIR, "clumped_exposures.rds")
-if (file.exists(clump_rds)) {
+if (FALSE && file.exists(clump_rds)) {
   message("  Loading cached clumped exposures ...")
   clumped_data <- readRDS(clump_rds)
 } else {

@@ -320,9 +320,12 @@ comp_df = pd.DataFrame(comp_rows)
 pb_df = pd.DataFrame(pb_rows)
 lme_df = pd.concat(lme_chunks, ignore_index=True)
 
+import tempfile
+tmp_dir = os.environ.get("SC_TMP_DIR", tempfile.gettempdir())
+os.makedirs(tmp_dir, exist_ok=True)
 comp_path = os.path.join(OUT_CACHE, "adrenal_female_donor_composition.csv")
 pb_path   = os.path.join(OUT_CACHE, "adrenal_female_pseudobulk.csv")
-lme_path  = "/tmp/adrenal_female_cells_lme.csv"
+lme_path  = os.path.join(tmp_dir, "adrenal_female_cells_lme.csv")
 
 comp_df.to_csv(comp_path, index=False)
 pb_df.to_csv(pb_path, index=False)

@@ -5,11 +5,43 @@ androgen decline with perimenopausal sleep-onset disruption."**
 
 The project integrates population and clinical cohort analyses, sex-stratified
 Mendelian randomisation, multi-donor single-cell transcriptomics, and
-cell-conditioned variant-to-gene modelling (AlphaGenome2) to dissect
+cell-conditioned variant-to-gene modelling (AlphaGenome 2) to dissect
 perimenopausal sleep disruption and the role of bioavailable androgens in
-sleep regulation. This repository contains analysis and figure scripts only —
-**no raw or participant-level data are included** (see
-[Data availability](#data-availability)).
+sleep regulation. **No raw or participant-level survey data are included**
+(see [Data availability](#data-availability)); however, cleaned public
+single-cell `.h5ad` atlases and harmonised 1000G-EUR MR SNP tables are bundled
+under `data/` so all public-data analyses reproduce **100% live with zero caching**
+in one click.
+
+---
+
+## 1-Click Zero-Cache Reproduction
+
+Click the badge below and select **Runtime → Run all** in Google Colab to
+reproduce all MR, multivariable MR, donor-level REML `MixedLM` ageing, Hormone
+Cell Atlas neuronal *AR*, and AlphaGenome 2 analyses fresh from the cleaned
+`.h5ad` and MR SNP files (no cached summary tables):
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/izu0421/sleepMenopause/blob/main/colab/reproduce_sleepMenopause.ipynb)
+
+Or reproduce locally in one command:
+
+```bash
+git clone https://github.com/izu0421/sleepMenopause.git
+cd sleepMenopause
+pip install anndata statsmodels scipy pandas matplotlib
+python reproduce_all.py --out outputs
+```
+
+### Bundled cleaned public inputs (`data/`, ~31 MB — zero pre-computed caches)
+
+| Path | Size | Contents |
+|------|------|----------|
+| [`data/h5ad/female_ovary_adrenal_ageing.h5ad`](data/h5ad/female_ovary_adrenal_ageing.h5ad) | 16.3 MB | **226,986 cleaned female single cells/nuclei** across HCA Ovary (13 donors), Breast (132 donors), and 11-female 4-study normal Adrenal Cortex (ZG/ZF/ZR) × 37 steroidogenic/receptor/marker genes + projected HCA UMAP (for live REML `lmer` / `MixedLM`). |
+| [`data/h5ad/female_endocrine_axis_demo.h5ad`](data/h5ad/female_endocrine_axis_demo.h5ad) | 12.7 MB | **1,660 cleaned female raw-UMI cells/nuclei** × 28,056 HGNC genes across AdrenalGland, Ovary, and Hypothalamus. |
+| `data/mr_snps/*.tsv.gz` | 0.22 MB | **18 cleaned 1000G-EUR harmonised MR SNP tables** (`Bioavailable T`, `Total T`, `SHBG`, `BMI`, `Cortisol` × FinnGen R13 & UK Biobank Female at `r² < 0.01` and `r² < 0.001`, 5 MVMR matrices, and Reverse MR). |
+| `data/hca/` | 2.1 MB | Human Hormone Cell Atlas female receiving/producing reference tables (Fei et al., 2026). |
+| `data/alphagenome/` | 0.28 MB | Raw per-variant AlphaGenome 2 API scores across 45 lead variants × multi-donor female cell pools. |
 
 ---
 

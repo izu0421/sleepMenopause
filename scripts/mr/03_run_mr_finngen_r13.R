@@ -31,9 +31,9 @@ set.seed(20261222)
 options(datatable.showProgress = FALSE)
 
 BASE_DIR  <- Sys.getenv("SLEEP_MENOPAUSE_DIR", ".")
-MR_DATA   <- file.path(BASE_DIR, "mr_reproduction/data")
 RAW_DIR   <- Sys.getenv("MR_RAW_DIR", "./data/mr_raw")
-CACHE_DIR <- Sys.getenv("MR_R13_CACHE_DIR", "./cache/mr_r13")
+MR_DATA   <- Sys.getenv("MR_GWASCAT_DIR", RAW_DIR)
+CACHE_DIR <- Sys.getenv("MR_WORK_DIR", tempdir())
 OUT_DIR   <- file.path(BASE_DIR, "remade_figures/data_cache")
 dir.create(CACHE_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_DIR,   showWarnings = FALSE, recursive = TRUE)
@@ -114,7 +114,7 @@ exp_specs <- list(
 )
 
 clump_rds <- file.path(CACHE_DIR, "clumped_r13_exposures.rds")
-if (file.exists(clump_rds)) {
+if (FALSE && file.exists(clump_rds)) {
   message("  Loading cached clumped exposures ...")
   clumped_data <- readRDS(clump_rds)
 } else {
@@ -199,7 +199,7 @@ if (file.exists(clump_rds)) {
 
 # ---- Step 3: Build EUR proxy panel (+/-500 kb, r2 >= 0.8) & extract once -----
 extract_rds <- file.path(CACHE_DIR, "extracted_r13_gwas.rds")
-if (file.exists(extract_rds)) {
+if (FALSE && file.exists(extract_rds)) {
   message("[3/7] Loading cached extracted SNP stats ...")
   ext <- readRDS(extract_rds)
 } else {
