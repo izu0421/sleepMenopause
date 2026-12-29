@@ -9,8 +9,8 @@ FinnGen R13 Companion Analysis Suite (UKB Female Exposures -> FinnGen R13 Insomn
   2. MVMR-IVW on FinnGen R13 (BioT/TotalT + SHBG +/- BMI) with covariance-aware
      Sanderson-Windmeijer conditional F-statistics (F_SW) and Q_A.
   3. Exact coloc.abf (Giambartolomei 2014 / Wallace coloc v5, allele-aware at
-     multi-allelic sites) across +/-250 kb windows around all Female BioT and
-     Total T instruments (r2 < 0.01) against FinnGen R13 F5_INSOMNIA.
+     multi-allelic sites) across +/-250 kb windows around all Female BioT
+     instruments (r2 < 0.01; the significant MR exposure) against FinnGen R13 F5_INSOMNIA.
 
 Outputs -> remade_figures/data_cache/mr_r13_{ldsc,mvmr,coloc}.tsv
 """
@@ -406,7 +406,7 @@ def run_coloc_suite():
             ag_map = ag.groupby("rsid")["gene"].apply(lambda s: ",".join(sorted(set(s.dropna().astype(str))))).to_dict()
 
     all_rows = []
-    for exp_label, tag in [("Bioavailable T (F)", "BioT_F"), ("Total T (F)", "TotalT_F")]:
+    for exp_label, tag in [("Bioavailable T (F)", "BioT_F")]:
         exp_df = pd.read_csv(os.path.join(CACHE_DIR, f"coloc_exp_{tag}.tsv.gz"), sep="\t")
         exp_df["lead_chr"] = exp_df["lead_chr"].astype(str)
         leads = exp_df[["lead", "lead_chr", "lead_pos"]].drop_duplicates().sort_values(["lead_chr", "lead_pos"])

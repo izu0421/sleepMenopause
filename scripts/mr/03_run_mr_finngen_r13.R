@@ -240,7 +240,7 @@ if (!is.null(clumped_data)) {
 # ---- Step 3: Build EUR proxy panel (+/-500 kb, r2 >= 0.8) & extract once -----
 extract_rds <- file.path(CACHE_DIR, "extracted_r13_gwas.rds")
 extract_sig <- cache_signature(input_files, list(clump = clump_sig, proxy_kb = 500, proxy_r2 = 0.8, coloc_kb = 250))
-coloc_files <- file.path(CACHE_DIR, c("coloc_exp_BioT_F.tsv.gz", "coloc_exp_TotalT_F.tsv.gz", "coloc_out_FG_R13.tsv.gz"))
+coloc_files <- file.path(CACHE_DIR, c("coloc_exp_BioT_F.tsv.gz", "coloc_out_FG_R13.tsv.gz"))
 ext <- if (all(file.exists(coloc_files))) read_cache(extract_rds, extract_sig) else NULL
 if (!is.null(ext)) {
   message("[3/7] Loading cached extracted SNP stats ...")
@@ -270,7 +270,6 @@ if (!is.null(ext)) {
   master_keys  <- unique(master_bim$key)
 
   coloc_leads_biot   <- clumped_data$clumped_list[[paste("Bioavailable T (F)", CLUMP_R2, sep = "|")]][, .(SNP, chr, pos)]
-  coloc_leads_totalt <- clumped_data$clumped_list[[paste("Total T (F)", CLUMP_R2, sep = "|")]][, .(SNP, chr, pos)]
   coloc_win_rsids    <- character(0)
   coloc_exp_slices   <- list()
 
@@ -290,8 +289,8 @@ if (!is.null(ext)) {
     exp_ext[[nm]] <- sub[, .(SNP, chr, pos, effect_allele, other_allele, eaf, beta, se, pval, N, build)]
     message("    Extracted ", nm, ": ", nrow(exp_ext[[nm]]), " SNPs")
 
-    if (nm %in% c("Bioavailable T (F)", "Total T (F)")) {
-      leads <- if (nm == "Bioavailable T (F)") coloc_leads_biot else coloc_leads_totalt
+    if (nm == "Bioavailable T (F)") {
+      leads <- coloc_leads_biot
       setkey(dt, chr, pos)
       win_list <- vector("list", nrow(leads))
       for (i in seq_len(nrow(leads))) {
@@ -360,7 +359,7 @@ if (!is.null(ext)) {
   }
 
   for (nm in names(coloc_exp_slices)) {
-    tag <- if (nm == "Bioavailable T (F)") "BioT_F" else "TotalT_F"
+    tag <- "BioT_F"
     fwrite(coloc_exp_slices[[nm]], file.path(CACHE_DIR, paste0("coloc_exp_", tag, ".tsv.gz")), sep = "\t")
   }
   fwrite(fg13_coloc_dt, file.path(CACHE_DIR, "coloc_out_FG_R13.tsv.gz"), sep = "\t")
